@@ -17,6 +17,7 @@
 import { select, upsert, owners, forOwner, startRun, parseArgs } from './lib/db.mjs';
 import { UA, githubToken, graphql, sleep } from './lib/sources.mjs';
 import { detail, isLocal, safeCode } from './lib/publiclog.mjs';
+import { draftsMissing } from './lib/drafts-check.mjs';
 
 // Every row carries its owner: the batch upsert squares the key set, so one
 // row without it would be sent as an explicit null.
@@ -260,6 +261,20 @@ async function checkInternal(db, primary) {
       // Once a day, and again only if the gaps change.
       dedupe_key: `pipeline:${today}:${gaps.join(',')}`,
     });
+  }
+
+  if (primary) {
+    // A missing ingest_log table (migration 0019 not applied) must not take the other alerts down.
+    try {
+      const n = await draftsMissing({
+        selectPosts: (q) => db.select('posts', q),
+        selectIngest: (q) => select('ingest_log', q), // no owner column, so not owner-scoped
+        owner: db.owner,
+      });
+      if (n) add(n);
+    } catch (e) {
+      console.log(`drafts check skipped: ${isLocal() ? e.message : safeCode(e)}`);
+    }
   }
 
   for (const r of runs || []) {

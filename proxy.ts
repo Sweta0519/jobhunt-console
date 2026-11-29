@@ -2,7 +2,8 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 // robots.txt must stay reachable, or the disallow it carries is never read.
-const PUBLIC = ['/login', '/auth/callback', '/auth/finish', '/auth/signout', '/robots.txt']
+// /api/drafts has no session by design: the database checks its bearer token.
+const PUBLIC = ['/login', '/auth/callback', '/auth/finish', '/auth/signout', '/robots.txt', '/api/drafts']
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request })
@@ -26,7 +27,7 @@ export async function proxy(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
 
   const path = request.nextUrl.pathname
-  if (!user && !PUBLIC.some((p) => path.startsWith(p))) {
+  if (!user && !PUBLIC.some((p) => path === p || path.startsWith(p + '/'))) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     url.search = ''
