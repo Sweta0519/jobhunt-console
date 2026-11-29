@@ -100,7 +100,13 @@ async function shoot(page, html, path, size) {
   // a broken image must fail the post, not get published
   const broken = await page.evaluate(() => [...document.images].filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.src.slice(0, 80)));
   if (broken.length) throw new Error(`${broken.length} image(s) failed to load: ${broken.join(', ')}`);
-  const ok = await page.evaluate(() => document.fonts.check('700 40px "Plus Jakarta Sans"') && document.fonts.check('400 34px Inter'));
+  // every family the theme asked for (body[data-fonts]) must have a loaded face; a fallback font must not ship
+  const ok = await page.evaluate(() => {
+    const want = (document.body.dataset.fonts || 'Inter|Plus Jakarta Sans').split('|');
+    const faces = [...document.fonts];
+    const loaded = want.every((f) => faces.some((x) => x.status === 'loaded' && x.family.replace(/["']/g, '') === f));
+    return loaded && document.fonts.check('700 40px "Plus Jakarta Sans"') && document.fonts.check('400 34px Inter');
+  });
   // Auto-fit: measure the content's natural height once. Overflow -> scale down so the footer lands at the bottom.
   // Lots of spare room (posters) -> scale up to fill the canvas, capped at 1.3x (Chrome zoom keeps proportions).
   let zoom = 1;

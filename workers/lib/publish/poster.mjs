@@ -6,10 +6,46 @@ import { join } from 'node:path';
 import { esc, rich } from './esc.mjs';
 import { DATA_DIR } from './paths.mjs';
 
-const fonts = (t) => `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@${t.inter || '400;500;600;700;800'}&family=Plus+Jakarta+Sans:wght@600;700;800${t.fontExtra || ''}&display=swap" rel="stylesheet">`;
+// t.fonts.google = ['Family:wght@500;700', ...] replaces the default family list (see FONT_PAIRINGS)
+const fonts = (t) => {
+  const fam = t.fonts?.google
+    ? t.fonts.google.map((g) => `family=${g.replace(/ /g, '+')}`).join('&')
+    : `family=Inter:wght@${t.inter || '400;500;600;700;800'}&family=Plus+Jakarta+Sans:wght@600;700;800${t.fontExtra || ''}`;
+  return `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?${fam}&display=swap" rel="stylesheet">`;
+};
 
 const MONO = "'JetBrains Mono', Consolas, 'Cascadia Mono', monospace";
+const SANS = "Inter, 'Segoe UI', system-ui, sans-serif";
+const HEAD = "'Plus Jakarta Sans', Inter, sans-serif";
+
+// Per-theme font settings, emitted as CSS variables; every rule falls back to the original value, so a theme
+// without `fonts` (or a key left out) renders exactly as before. Switch pairing: THEMES.console.fonts = FONT_PAIRINGS.A
+//   head/body/mono/role/foot: font stacks (mono = labels, tags, numbers; role = header role text; foot = footer)
+//   headWeight/headTracking: h1; bigTracking: stat number; labelWeight/labelTracking/labelCase: mono-style labels
+//   roleTracking, footSize, inlineLabelSize (**bold** labels), bodyWeight/bodySize/bodyLine: body copy
+//   google: Google Fonts specs to load; families: names verified as loaded before a screenshot
+export const FONT_VARS = { head: 'fh', body: 'fb', mono: 'fm', role: 'fr', foot: 'ff', headWeight: 'hw', headTracking: 'ht', bigTracking: 'bt', labelWeight: 'lw', labelTracking: 'lt', roleTracking: 'rt', footSize: 'ffs', inlineLabelSize: 'ls', bodyWeight: 'bw', bodySize: 'bs', bodyLine: 'blh', labelCase: 'lc' };
+const fontVars = (f) => (f ? `:root { ${Object.entries(FONT_VARS).filter(([k]) => f[k] != null).map(([k, v]) => `--${v}:${f[k]};`).join(' ')} }` : '');
+
+export const CONSOLE_FONTS = { // current default: Jakarta heads, Inter body, JetBrains Mono labels
+  head: HEAD, body: SANS, mono: MONO, role: MONO, foot: MONO,
+  google: ['Inter:wght@400;500;600;700;800', 'Plus Jakarta Sans:wght@600;700;800', 'JetBrains Mono:wght@500;700'],
+  families: ['Inter', 'Plus Jakarta Sans', 'JetBrains Mono'],
+};
+const PLEX = "'IBM Plex Sans', Inter, sans-serif", PLEXM = "'IBM Plex Mono', Consolas, monospace";
+const GEIST = "'Geist', Inter, sans-serif", GEISTM = "'Geist Mono', 'JetBrains Mono', Consolas, monospace";
+const common = { bodySize: '26px', bodyLine: '1.4', labelCase: 'uppercase', bigTracking: '-0.03em', roleTracking: '0', footSize: '22px' };
+export const FONT_PAIRINGS = {
+  A: { ...common, head: SANS, body: SANS, mono: SANS, role: SANS, foot: SANS, headWeight: 800, headTracking: '-0.01em', labelWeight: 700, labelTracking: '0.06em', inlineLabelSize: '1em', bodyWeight: 400,
+    google: ['Inter:wght@400;500;600;700;800'], families: ['Inter'] },
+  B: { ...common, head: HEAD, body: HEAD, mono: HEAD, role: HEAD, foot: HEAD, headWeight: 800, headTracking: '0', labelWeight: 700, labelTracking: '0.06em', inlineLabelSize: '1em', bodyWeight: 500,
+    google: ['Plus Jakarta Sans:wght@400;500;600;700;800'], families: ['Plus Jakarta Sans'] },
+  C: { ...common, head: PLEX, body: PLEX, mono: PLEXM, role: PLEXM, foot: PLEX, headWeight: 700, headTracking: '0', labelWeight: 600, labelTracking: '0.02em', inlineLabelSize: '.9em', bodyWeight: 400,
+    google: ['IBM Plex Sans:wght@400;500;600;700', 'IBM Plex Mono:wght@500;600;700'], families: ['IBM Plex Sans', 'IBM Plex Mono'] },
+  D: { ...common, head: GEIST, body: GEIST, mono: GEISTM, role: GEISTM, foot: GEIST, headWeight: 800, headTracking: '-0.01em', labelWeight: 600, labelTracking: '0.02em', inlineLabelSize: '.9em', bodyWeight: 400,
+    google: ['Geist:wght@400;500;600;700;800', 'Geist Mono:wght@500;600;700'], families: ['Geist', 'Geist Mono'] },
+};
 const SERIF = "'Source Serif 4', Georgia, 'Times New Roman', serif";
 
 // Themes. mint = the original look (unchanged). Others override colours via fields and layout via `css`.
@@ -45,19 +81,20 @@ export const THEMES = {
     cmp: ['#34D399', '#F87171', '#A78BFA', '#34D399', '#F87171'],
     sk: { bg: '#111B2E', border: '#24324D', head: '#16233B', headText: '#22D3EE', addHead: '#FBBF24', rowAlt: '#0F1829', text: '#D5DEEC', add: '#FBBF24', line: '#24324D', chipBg: '#EEF3FA', chipBorder: '#EEF3FA', chipText: '#0B1220' },
     fontExtra: '&family=JetBrains+Mono:wght@500;700',
+    fonts: FONT_PAIRINGS.A, // chosen 2026-11-29 (Inter only); swap for FONT_PAIRINGS.A|B|C|D to change every console post at once
     css: `
-  .hdr .brand { font-family:${MONO}; font-size:21px; letter-spacing:.4px; opacity:1; color:#22D3EE; }
+  .hdr .brand { font-family:var(--fr,${MONO}); font-size:21px; letter-spacing:var(--rt,.4px); opacity:1; color:#22D3EE; }
   .who img { box-shadow:none; }
   .card { border:1px solid #24324D; border-radius:14px; box-shadow:none; }
   .box { border:1px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius:10px; color:#D5DEEC; }
-  .num { top:-14px; left:-14px; width:auto; min-width:44px; height:34px; padding:0 10px; border-radius:8px; background:#0B1220; color:var(--c); border:1px solid var(--c); font-family:${MONO}; font-size:20px; letter-spacing:.5px; }
-  .lbl { font-family:${MONO}; font-size:.86em; border:1px solid rgba(251,191,36,.4); border-radius:6px; }
+  .num { top:-14px; left:-14px; width:auto; min-width:44px; height:34px; padding:0 10px; border-radius:8px; background:#0B1220; color:var(--c); border:1px solid var(--c); font-family:var(--fm,${MONO}); font-size:20px; letter-spacing:.5px; }
+  .lbl { font-family:var(--fm,${MONO}); font-size:var(--ls,.86em); border:1px solid rgba(251,191,36,.4); border-radius:6px; }
   .hl { border-radius:10px; font-weight:800; }
-  .pill { background:color-mix(in srgb, var(--c) 16%, #0B1220); color:var(--c); border:1px solid var(--c); border-radius:10px; font-family:${MONO}; letter-spacing:.3px; }
-  .sect { font-family:${MONO}; font-size:26px; text-transform:uppercase; letter-spacing:1.5px; }
-  .foot { font-family:${MONO}; font-size:20px; }
+  .pill { background:color-mix(in srgb, var(--c) 16%, #0B1220); color:var(--c); border:1px solid var(--c); border-radius:10px; font-family:var(--fm,${MONO}); letter-spacing:.3px; }
+  .sect { font-family:var(--fm,${MONO}); font-weight:var(--lw,700); font-size:26px; text-transform:var(--lc,uppercase); letter-spacing:var(--lt,1.5px); }
+  .foot { font-family:var(--ff,${MONO}); font-size:var(--ffs,20px); }
   .sk { border-radius:14px; box-shadow:none; }
-  .sk-head > div { font-family:${MONO}; }`,
+  .sk-head > div { font-family:var(--fm,${MONO}); }`,
   },
   // tools: white editorial, hairlines, single deep-blue accent, thin numerals
   editorial: {
@@ -181,9 +218,10 @@ export function posterShell(inner, { cfg, size = '4x5', brand = '', theme }) {
   const av = avatar();
   const blobs = t.blobs ? `<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>` : '';
   return `<!doctype html><html><head><meta charset="utf-8">${fonts(t)}<style>
+  ${fontVars(t.fonts)}
   * { margin:0; padding:0; box-sizing:border-box; }
   html,body { width:1080px; height:${h}px; }
-  body { position:relative; overflow:hidden; color:${t.text}; font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+  body { position:relative; overflow:hidden; color:${t.text}; font-family: var(--fb, ${SANS}); font-weight:var(--bw,400);
          background: ${t.bg}; padding:44px 48px 40px; display:flex; flex-direction:column; }
   .blob { position:absolute; border-radius:50%; filter:blur(70px); opacity:${t.blobOp}; z-index:0; }
   .b1 { width:520px; height:520px; background:${t.blobs?.[0]}; top:-160px; left:-120px; }
@@ -195,25 +233,25 @@ export function posterShell(inner, { cfg, size = '4x5', brand = '', theme }) {
   .who img { width:52px; height:52px; border-radius:50%; object-fit:cover; border:3px solid ${t.avatarBorder}; box-shadow:0 2px 8px ${t.shadow}; }
   .who .ph { width:52px; height:52px; border-radius:50%; background:${t.pill}; }
   .brand { font-size:24px; font-weight:700; color:${t.header}; opacity:.85; }
-  h1 { font-family:'Plus Jakarta Sans', Inter, sans-serif; font-weight:700; font-size:62px; line-height:1.15; text-align:center; letter-spacing:-0.5px; color:${t.text}; margin-bottom:10px; }
+  h1 { font-family:var(--fh, ${HEAD}); font-weight:var(--hw,700); font-size:62px; line-height:1.15; text-align:center; letter-spacing:var(--ht,-0.5px); color:${t.text}; margin-bottom:10px; }
   .sub { text-align:center; font-size:30px; color:${t.textMuted}; margin:0 0 28px; line-height:1.35; }
   .hl { background:${t.pill}; color:${t.pillText}; border-radius:14px; padding:0 18px; box-decoration-break:clone; -webkit-box-decoration-break:clone; }
   .lbl { background:${t.label}; color:${t.labelText}; border-radius:8px; padding:1px 8px; font-weight:700; }
   code { font-family:Consolas,'Cascadia Mono',monospace; background:${t.codeBg}; color:${t.codeText}; padding:1px 8px; border-radius:6px; }
   .card { background:${t.cardBg}; color:${t.cardInk}; border-radius:22px; border:3px solid var(--c, ${t.border}); padding:22px 24px; box-shadow:0 6px 20px ${t.shadow}; position:relative; }
   .num { position:absolute; top:-18px; left:-18px; width:44px; height:44px; border-radius:50%; background:var(--c,${t.pill}); color:#fff; font-weight:800; font-size:24px; display:flex; align-items:center; justify-content:center; border:3px solid ${t.numBorder}; }
-  .card h3 { font-family:'Plus Jakarta Sans', Inter, sans-serif; font-size:30px; font-weight:700; color:var(--c,${t.pill}); margin-bottom:10px; filter:${t.h3Filter}; }
-  .card p, .card li { font-size:24px; line-height:1.4; color:${t.cardText}; }
+  .card h3 { font-family:var(--fh, ${HEAD}); font-size:30px; font-weight:700; color:var(--c,${t.pill}); margin-bottom:10px; filter:${t.h3Filter}; }
+  .card p, .card li { font-size:var(--bs,24px); line-height:var(--blh,1.4); color:${t.cardText}; }
   .card ul { list-style:none; display:flex; flex-direction:column; gap:6px; }
   .card li::before { content:'•'; color:var(--c,${t.pill}); font-weight:800; margin-right:10px; }
-  .sect { text-align:center; font-family:'Plus Jakarta Sans', Inter, sans-serif; font-weight:700; font-size:30px; color:var(--c,${t.pill}); margin:22px 0 14px; display:flex; align-items:center; gap:18px; }
+  .sect { text-align:center; font-family:var(--fh, ${HEAD}); font-weight:700; font-size:30px; color:var(--c,${t.pill}); margin:22px 0 14px; display:flex; align-items:center; gap:18px; }
   .sect::before, .sect::after { content:''; flex:1; height:3px; background:var(--c,${t.pill}); opacity:.45; border-radius:2px; }
   .grid { display:grid; gap:22px 22px; }
   .foot { margin-top:auto; padding-top:22px; text-align:center; font-size:22px; color:${t.textMuted}; }
   .pill { background:var(--c,${t.pill}); color:#fff; border-radius:16px; padding:14px 18px; font-weight:700; font-size:24px; text-align:center; }
-  .box { background:${t.cardBg}; color:${t.cardInk}; border:2.5px solid var(--c,${t.border}); border-radius:14px; padding:12px 16px; font-size:22px; line-height:1.35; }
+  .box { background:${t.cardBg}; color:${t.cardInk}; border:2.5px solid var(--c,${t.border}); border-radius:14px; padding:12px 16px; font-size:var(--bs,22px); line-height:var(--blh,1.35); }
   .emoji { font-size:30px; line-height:1; }${t.css}
-</style></head><body>
+</style></head><body data-fonts="${esc((t.fonts?.families || ['Inter', 'Plus Jakarta Sans']).join('|'))}">
   ${blobs}
   <div class="hdr z"><div class="who">${av ? `<img src="${av}">` : '<span class="ph"></span>'}<span>${esc(a.name)}</span></div><div class="brand">${esc(brand || a.title)}</div></div>
   <div class="z" style="display:flex;flex-direction:column;flex:1">${inner}</div>
@@ -242,7 +280,7 @@ export function posterSlide(s, i, total, ctx) {
         </div>`;
       case 'quote': return `
         <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:24px">
-          <div class="card" style="--c:${c};padding:44px 40px"><div style="font-size:120px;line-height:.6;color:${c};font-family:'Plus Jakarta Sans',sans-serif">“</div>
+          <div class="card" style="--c:${c};padding:44px 40px"><div style="font-size:120px;line-height:.6;color:${c};font-family:var(--fh,'Plus Jakarta Sans',sans-serif)">“</div>
           <div style="font-size:50px;font-weight:700;line-height:1.25;margin-top:10px">${label(s.title)}</div>
           ${s.body ? `<p style="margin-top:18px;font-size:28px;color:${t.cardMuted}">${label(s.body)}</p>` : ''}</div>
         </div>`;
@@ -379,17 +417,17 @@ export const posters = {
         .fl-q { display:flex; align-items:center; gap:16px; background:${t.cardBg}; border:2px solid ${line}; border-radius:16px; padding:16px 20px 16px 16px; font-size:27px; font-weight:700; line-height:1.28; color:${t.cardInk}; }
         .fl-dia { flex:0 0 46px; height:46px; display:flex; align-items:center; justify-content:center; }
         .fl-dia i { display:flex; align-items:center; justify-content:center; width:34px; height:34px; transform:rotate(45deg); border:2px solid ${line}; background:${t.codeBg}; border-radius:6px; }
-        .fl-dia b { transform:rotate(-45deg); font-family:${MONO}; font-size:19px; color:${line}; }
+        .fl-dia b { transform:rotate(-45deg); font-family:var(--fm,${MONO}); font-size:19px; color:${line}; }
         .fl-yes { display:flex; align-items:center; min-width:0; }
         .fl-arrow { position:relative; flex:0 0 96px; height:3px; background:${ok}; }
         .fl-arrow::after { content:''; position:absolute; right:-2px; top:-8px; border-left:14px solid ${ok}; border-top:9.5px solid transparent; border-bottom:9.5px solid transparent; }
-        .fl-tag { position:absolute; left:50%; top:-34px; transform:translateX(-50%); font-family:${MONO}; font-weight:700; font-size:20px; letter-spacing:1px; color:${ok}; }
-        .fl-act { flex:1; background:color-mix(in srgb, ${ok} 12%, ${t.cardBg}); border:2px solid ${ok}; border-radius:14px; padding:14px 18px; font-size:25px; line-height:1.32; color:${t.cardText}; }
+        .fl-tag { position:absolute; left:50%; top:-34px; transform:translateX(-50%); font-family:var(--fm,${MONO}); font-weight:var(--lw,700); font-size:20px; letter-spacing:var(--lt,1px); color:${ok}; }
+        .fl-act { flex:1; background:color-mix(in srgb, ${ok} 12%, ${t.cardBg}); border:2px solid ${ok}; border-radius:14px; padding:14px 18px; font-size:var(--bs,25px); line-height:var(--blh,1.32); color:${t.cardText}; }
         .fl-down { position:relative; height:58px; width:470px; }
         .fl-down::before { content:''; position:absolute; left:50%; top:0; bottom:10px; width:3px; margin-left:-1.5px; background:${bad}; }
         .fl-down::after { content:''; position:absolute; left:50%; bottom:0; margin-left:-9.5px; border-top:14px solid ${bad}; border-left:9.5px solid transparent; border-right:9.5px solid transparent; }
-        .fl-no { position:absolute; left:calc(50% + 18px); top:50%; transform:translateY(-50%); font-family:${MONO}; font-weight:700; font-size:20px; letter-spacing:1px; color:${bad}; white-space:nowrap; }
-        .fl-no span { font-family:Inter,sans-serif; font-weight:500; font-size:22px; letter-spacing:0; color:${t.textMuted}; margin-left:10px; }
+        .fl-no { position:absolute; left:calc(50% + 18px); top:50%; transform:translateY(-50%); font-family:var(--fm,${MONO}); font-weight:var(--lw,700); font-size:20px; letter-spacing:var(--lt,1px); color:${bad}; white-space:nowrap; }
+        .fl-no span { font-family:var(--fb,Inter,sans-serif); font-weight:500; font-size:22px; letter-spacing:0; color:${t.textMuted}; margin-left:10px; }
         .fl-end { background:${line}; color:${t.pillText}; border-radius:16px; padding:18px 24px; font-size:28px; font-weight:800; text-align:center; line-height:1.3; }
       </style>
       <h1>${title(c.title)}</h1>${c.subtitle ? `<div class="sub">${label(c.subtitle)}</div>` : ''}
@@ -409,12 +447,12 @@ export const posters = {
     const t = th(ctx);
     return posterShell(`
       <style>
-        .st-big { font-family:'Plus Jakarta Sans', Inter, sans-serif; font-weight:800; font-size:${String(c.big || '').length > 6 ? 200 : 250}px; line-height:.95; letter-spacing:-6px; text-align:center; color:${t.pill}; text-shadow:0 0 60px color-mix(in srgb, ${t.pill} 35%, transparent); margin:6px 0 10px; }
+        .st-big { font-family:var(--fh, ${HEAD}); font-weight:800; font-size:${String(c.big || '').length > 6 ? 200 : 250}px; line-height:.95; letter-spacing:var(--bt,-6px); text-align:center; color:${t.pill}; text-shadow:0 0 60px color-mix(in srgb, ${t.pill} 35%, transparent); margin:6px 0 10px; }
         .st-lab { text-align:center; font-size:36px; font-weight:700; line-height:1.25; color:${t.text}; margin:0 30px 34px; }
         .st-row { display:grid; grid-template-columns:240px 1fr; align-items:center; background:${t.cardBg}; border:1px solid ${t.border}; border-radius:14px; overflow:hidden; }
-        .st-k { align-self:stretch; display:flex; align-items:center; padding:16px 20px; font-family:${MONO}; font-weight:700; font-size:24px; text-transform:uppercase; letter-spacing:1px; color:var(--c); background:color-mix(in srgb, var(--c) 12%, ${t.cardBg}); border-right:3px solid var(--c); }
-        .st-v { padding:16px 22px; font-size:27px; line-height:1.35; color:${t.cardText}; }
-        .st-src { margin-top:22px; font-family:${MONO}; font-size:20px; color:${t.textMuted}; text-align:center; }
+        .st-k { align-self:stretch; display:flex; align-items:center; padding:16px 20px; font-family:var(--fm,${MONO}); font-weight:var(--lw,700); font-size:24px; text-transform:uppercase; letter-spacing:var(--lt,1px); color:var(--c); background:color-mix(in srgb, var(--c) 12%, ${t.cardBg}); border-right:3px solid var(--c); }
+        .st-v { padding:16px 22px; font-size:max(27px, var(--bs,0px)); line-height:var(--blh,1.35); color:${t.cardText}; }
+        .st-src { margin-top:22px; font-family:var(--ff,${MONO}); font-size:20px; color:${t.textMuted}; text-align:center; }
       </style>
       <h1>${title(c.title)}</h1>
       <div class="st-big">${esc(c.big)}</div>
@@ -445,14 +483,14 @@ export const posters = {
         .sp-ok { background:color-mix(in srgb, ${ok} 9%, ${t.cardBg}); box-shadow:0 0 36px color-mix(in srgb, ${ok} 14%, transparent); }
         .sp-bar { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; background:color-mix(in srgb, var(--c) 14%, ${t.cardBg}); border-bottom:1px solid color-mix(in srgb, var(--c) 40%, transparent); }
         .sp-dots { display:flex; gap:7px; } .sp-dots i { width:11px; height:11px; border-radius:50%; background:var(--c); opacity:.5; }
-        .sp-tag { font-family:${MONO}; font-weight:700; font-size:22px; letter-spacing:1.2px; text-transform:uppercase; color:var(--c); border:1.5px solid var(--c); border-radius:8px; padding:3px 12px; }
+        .sp-tag { font-family:var(--fm,${MONO}); font-weight:var(--lw,700); font-size:22px; letter-spacing:var(--lt,1.2px); text-transform:uppercase; color:var(--c); border:1.5px solid var(--c); border-radius:8px; padding:3px 12px; }
         .sp-body { padding:20px 20px 22px; display:flex; flex-direction:column; gap:14px; }
-        .sp-h { font-family:'Plus Jakarta Sans', Inter, sans-serif; font-size:30px; font-weight:800; line-height:1.2; color:${t.cardInk}; }
+        .sp-h { font-family:var(--fh, ${HEAD}); font-size:30px; font-weight:800; line-height:1.2; color:${t.cardInk}; }
         .sp-bad .sp-h { color:${t.cardMuted}; }
-        .sp-l { font-size:25px; line-height:1.38; color:${t.cardText}; padding-left:16px; border-left:3px solid color-mix(in srgb, var(--c) 70%, transparent); }
+        .sp-l { font-size:var(--bs,25px); line-height:var(--blh,1.38); color:${t.cardText}; padding-left:16px; border-left:3px solid color-mix(in srgb, var(--c) 70%, transparent); }
         .sp-bad .sp-l { color:${t.cardMuted}; }
         .sp-take { display:grid; grid-template-columns:repeat(var(--n), 1fr); gap:12px; margin-top:24px; }
-        .sp-chip { display:flex; align-items:center; justify-content:center; text-align:center; font-size:25px; font-weight:700; line-height:1.3; padding:14px 18px; border-radius:12px; background:color-mix(in srgb, ${t.pill} 14%, ${t.cardBg}); border:1.5px solid ${t.pill}; color:${t.cardInk}; }
+        .sp-chip { display:flex; align-items:center; justify-content:center; text-align:center; font-size:var(--bs,25px); font-weight:700; line-height:1.3; padding:14px 18px; border-radius:12px; background:color-mix(in srgb, ${t.pill} 14%, ${t.cardBg}); border:1.5px solid ${t.pill}; color:${t.cardInk}; }
       </style>
       <h1>${title(c.title)}</h1>${c.subtitle ? `<div class="sub">${label(c.subtitle)}</div>` : ''}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:stretch;margin-top:4px">
@@ -470,14 +508,14 @@ export const posters = {
       <style>
         .sk2-wrap { display:grid; grid-template-columns:${c.side ? '1fr 250px' : '1fr'}; gap:20px; align-items:stretch; }
         .sk2-layer { display:grid; grid-template-columns:150px 1fr; align-items:center; gap:14px; background:color-mix(in srgb, var(--c) 8%, ${t.cardBg}); border:2px solid var(--c); border-radius:14px; padding:16px 18px; }
-        .sk2-name { font-family:${MONO}; font-weight:700; font-size:24px; line-height:1.2; text-transform:uppercase; letter-spacing:.6px; color:var(--c); overflow-wrap:anywhere; }
+        .sk2-name { font-family:var(--fm,${MONO}); font-weight:var(--lw,700); font-size:24px; line-height:1.2; text-transform:uppercase; letter-spacing:.6px; color:var(--c); overflow-wrap:anywhere; }
         .sk2-items { display:flex; flex-wrap:wrap; gap:10px; }
         .sk2-chip { background:#EEF3FA; color:#0B1220; font-size:24px; font-weight:700; border-radius:9px; padding:7px 14px; line-height:1.2; }
         .sk2-arr { position:relative; height:38px; }
         .sk2-arr::before { content:''; position:absolute; left:50%; top:2px; bottom:10px; width:3px; margin-left:-1.5px; background:${t.boxLabel}; }
         .sk2-arr::after { content:''; position:absolute; left:50%; bottom:2px; margin-left:-9.5px; border-top:13px solid ${t.boxLabel}; border-left:9.5px solid transparent; border-right:9.5px solid transparent; }
         .sk2-side { display:flex; flex-direction:column; background:${t.cardBg}; border:2px dashed ${t.textMuted}; border-radius:14px; padding:18px; }
-        .sk2-st { font-family:${MONO}; font-weight:700; font-size:24px; text-transform:uppercase; letter-spacing:.6px; color:${t.pill}; margin-bottom:8px; padding-bottom:12px; border-bottom:1px solid ${t.border}; }
+        .sk2-st { font-family:var(--fm,${MONO}); font-weight:var(--lw,700); font-size:24px; text-transform:uppercase; letter-spacing:.6px; color:${t.pill}; margin-bottom:8px; padding-bottom:12px; border-bottom:1px solid ${t.border}; }
         .sk2-i { flex:1; display:flex; align-items:center; font-size:24px; line-height:1.3; color:${t.cardText}; padding:12px 0; border-bottom:1px solid ${t.border}; }
       </style>
       <h1>${title(c.title)}</h1>${c.subtitle ? `<div class="sub">${label(c.subtitle)}</div>` : ''}
@@ -501,7 +539,7 @@ export const posters = {
         .tk { background:${t.cardBg}; border:1px solid ${t.border}; border-radius:16px; overflow:hidden; }
         .tk-top { display:flex; align-items:center; gap:14px; padding:14px 22px; background:${t.sk.head}; border-bottom:1px solid ${t.border}; font-family:${MONO}; font-size:24px; font-weight:700; color:${t.pill}; }
         .tk-top .o { margin-left:auto; font-size:20px; color:#FBBF24; border:1.5px solid #FBBF24; border-radius:8px; padding:2px 12px; letter-spacing:1px; }
-        .tk-sub { padding:20px 22px 6px; font-family:'Plus Jakarta Sans', Inter, sans-serif; font-size:36px; font-weight:800; line-height:1.2; color:${t.cardInk}; }
+        .tk-sub { padding:20px 22px 6px; font-family:var(--fh, ${HEAD}); font-size:36px; font-weight:800; line-height:1.2; color:${t.cardInk}; }
         .tk-meta { display:flex; flex-wrap:wrap; gap:10px; padding:10px 22px 4px; }
         .tk-meta span { font-family:${MONO}; font-size:22px; font-weight:700; color:${t.cardText}; background:${t.codeBg}; border-radius:8px; padding:4px 12px; }
         .tk-body { margin:16px 22px 22px; padding:6px 0 6px 18px; border-left:3px solid ${t.pill}; display:flex; flex-direction:column; gap:12px; }
