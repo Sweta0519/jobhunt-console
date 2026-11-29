@@ -2,16 +2,19 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { cards, slide } from './templates.mjs';
-import { posters, posterSlide } from './poster.mjs';
+import { posters, posterSlide, themeFor } from './poster.mjs';
 import { pngsToPdf } from './pdf.mjs';
 import { FILES } from './paths.mjs';
 
+// only non-mint themes enter the hash, so existing mint posts keep their hash
+const themeName = (item) => { const n = themeFor(item).name; return n === 'mint' ? undefined : n; };
+
 export function renderHash(item) {
-  return createHash('sha1').update(JSON.stringify({ card: item.card, slides: item.slides, format: item.format, size: item.size, title: item.title })).digest('hex').slice(0, 12);
+  return createHash('sha1').update(JSON.stringify({ card: item.card, slides: item.slides, format: item.format, size: item.size, title: item.title, theme: themeName(item) })).digest('hex').slice(0, 12);
 }
 
 export function htmlFor(item, cfg) {
-  const ctx = { cfg, size: item.size || '4x5', deckChip: item.deckChip };
+  const ctx = { cfg, size: item.size || '4x5', deckChip: item.deckChip, theme: themeFor(item) };
   if (item.format === 'deck') {
     const slides = item.slides || [];
     const fn = item.deckStyle === 'minimal' ? slide : posterSlide; // poster identity is the default
