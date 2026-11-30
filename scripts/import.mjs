@@ -2,6 +2,7 @@
 // One-time import: the three skills' JSON files -> Supabase `jobhunt` schema.
 //
 //   node scripts/import.mjs --dry-run            transform only, write out/import-preview.json
+//   node scripts/import.mjs --plan               read-only: DB reads + outreach id mapping, no upload
 //   node scripts/import.mjs                      transform and upsert
 //   node scripts/import.mjs --owner <label> --jobnet-dir <dir>
 //                                                another person's jobnet data, into their rows
@@ -278,6 +279,35 @@ export function transform({ jobnet, queue, posts, questions }) {
   };
 }
 
+const sameText = (a, b) => String(a).replace(/\s+/g, ' ').trim().toLowerCase() === String(b).replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * Local queue ids (q_0019) can collide with different console rows that were
+ * created later. Same id + same person is a legacy import and keeps its id;
+ * same id + different person gets `jn_<id>`, so a re-run maps to the same row
+ * and never overwrites her console records. `parent_id` follows the mapping.
+ * `existing` = live rows with id, person_name, person_url.
+ */
+export function resolveOutreachIds(rows, existing) {
+  const live = new Map((existing || []).map((r) => [r.id, r]));
+  const same = (row, prev) =>
+    row.person_url && prev.person_url
+      ? row.person_url === prev.person_url
+      : sameText(row.person_name || '', prev.person_name || '');
+  const map = new Map();
+  for (const row of rows) {
+    const prev = live.get(row.id);
+    map.set(row.id, prev && !same(row, prev) ? `jn_${row.id}` : row.id);
+  }
+  const out = rows.map((row) => ({
+    ...row,
+    id: map.get(row.id),
+    parent_id: row.parent_id ? map.get(row.parent_id) || row.parent_id : null,
+  }));
+  const remapped = [...map].filter(([from, to]) => from !== to);
+  return { rows: out, remapped };
+}
+
 async function main() {
   const args = parseArgs();
   const list = await owners();
@@ -304,6 +334,21 @@ async function main() {
     mkdirSync('out', { recursive: true });
     writeFileSync('out/import-preview.json', JSON.stringify(data, null, 2));
     console.log('dry run -> out/import-preview.json (nothing uploaded)');
+    return;
+  }
+
+  if (data.outreach.length) {
+    const live = await db.selectAll('outreach', '?select=id,person_name,person_url&order=id.asc');
+    const res = resolveOutreachIds(data.outreach, live);
+    data.outreach = res.rows;
+    if (res.remapped.length) console.log(`outreach: ${res.remapped.length} id(s) namespaced (collided with console rows)`);
+    if (args.plan) {
+      for (const [from, to] of res.remapped) console.log(`  ${from} -> ${to}`);
+      console.log('plan only (nothing uploaded)');
+      return;
+    }
+  } else if (args.plan) {
+    console.log('plan only (nothing uploaded)');
     return;
   }
 

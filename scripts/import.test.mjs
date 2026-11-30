@@ -1,6 +1,42 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isEligible, slugify, transform } from './import.mjs';
+import { isEligible, slugify, transform, resolveOutreachIds } from './import.mjs';
+
+const o = (id, name, url = null, parent_id = null) => ({ id, person_name: name, person_url: url, parent_id });
+
+test('outreach ids: no collision keeps every id', () => {
+  const r = resolveOutreachIds([o('q_0001', 'A'), o('q_0030', 'B')], [o('q_0001', 'A')]);
+  assert.deepEqual(r.rows.map((x) => x.id), ['q_0001', 'q_0030']);
+  assert.equal(r.remapped.length, 0);
+});
+
+test('outreach ids: same person under the same id is a legacy import, id kept', () => {
+  const r = resolveOutreachIds([o('q_0005', ' Ann  Lee ')], [o('q_0005', 'ann lee')]);
+  assert.equal(r.rows[0].id, 'q_0005');
+});
+
+test('outreach ids: different person under the same id gets jn_ prefix, stable on re-run', () => {
+  const live = [o('q_0019', 'Danushka Jayamaha')];
+  const r = resolveOutreachIds([o('q_0019', 'Camilo Sierra')], live);
+  assert.equal(r.rows[0].id, 'jn_q_0019');
+  assert.deepEqual(r.remapped, [['q_0019', 'jn_q_0019']]);
+  const again = resolveOutreachIds([o('q_0019', 'Camilo Sierra')], [...live, o('jn_q_0019', 'Camilo Sierra')]);
+  assert.equal(again.rows[0].id, 'jn_q_0019');
+});
+
+test('outreach ids: parent_id follows the remapping', () => {
+  const live = [o('q_0019', 'Danushka')];
+  const r = resolveOutreachIds([o('q_0019', 'Camilo'), o('q_0040', 'Camilo', null, 'q_0019')], live);
+  assert.equal(r.rows[1].id, 'q_0040');
+  assert.equal(r.rows[1].parent_id, 'jn_q_0019');
+});
+
+test('outreach ids: person_url wins over name when both rows have one', () => {
+  const live = [o('q_0007', 'Sam', 'https://li/x')];
+  assert.equal(resolveOutreachIds([o('q_0007', 'Sam', 'https://li/y')], live).rows[0].id, 'jn_q_0007');
+  assert.equal(resolveOutreachIds([o('q_0007', 'Other name', 'https://li/x')], live).rows[0].id, 'q_0007');
+  assert.equal(resolveOutreachIds([o('q_0007', 'sam', null)], live).rows[0].id, 'q_0007');
+});
 
 test('slugify normalises company names', () => {
   assert.equal(slugify('ClickHouse'), 'clickhouse');
