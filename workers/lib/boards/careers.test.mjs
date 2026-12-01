@@ -114,3 +114,10 @@ test('plain HTML titles become hints, JSON-LD is only counted, and a thin page i
   assert.equal(page.ldSeen, 1);
   assert.equal(scanCareersPage('<div id="app"></div><script>boot()</script>', 'https://acme.example/careers').jsShell, true);
 });
+
+test('mailto and other non-http links never become title hints, normal role links still do', () => {
+  const page = scanCareersPage('<a href="mailto:support@example.com">Senior Support Engineer</a><a href="/jobs/123">Senior Support Engineer II</a>', 'https://acme.example/careers', () => true);
+  assert.deepEqual(page.titles.map((t) => t.title), ['Senior Support Engineer II']);
+  assert.equal(page.titles[0].url, 'https://acme.example/jobs/123');
+  assert.ok(!page.titles.some((t) => t.url.includes('support@example.com') || t.url.startsWith('null')));
+});

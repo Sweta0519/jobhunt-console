@@ -110,6 +110,8 @@ export function scanCareersPage(html, pageUrl, titleOk = () => true) {
     if (text.length < 6 || text.length > 100 || !titleOk(text)) continue;
     let abs;
     try { abs = new URL(m[1], pageUrl); } catch { continue; }
+    // mailto:/tel:/javascript: links have origin "null" and are never a posting.
+    if (abs.protocol !== 'https:' && abs.protocol !== 'http:') continue;
     if (!titles.some((t) => t.title === text)) titles.push({ title: text, url: `${abs.origin}${abs.pathname}` });
   }
   const ldSeen = (src.match(/"@type"\s*:\s*"JobPosting"/g) || []).length;
