@@ -614,3 +614,12 @@ textarea.input { min-height: 96px; line-height: 1.55; resize: vertical; }
 .print-controls { max-width: 210mm; margin: 0 auto 12px; padding: 0 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .print-controls .notice { margin: 0; }
 @media (max-width: 680px) { .choice { min-height: 44px; } }
+
+/* ---- loading skeleton + pending links ---- */
+.skeleton { background: var(--surface-2); border-radius: var(--radius-xs); animation: skeleton-pulse 1.4s ease-in-out infinite; }
+.skeleton-title { height: 28px; width: 40%; }
+.skeleton-line { height: 14px; }
+@keyframes skeleton-pulse { 50% { opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+.link-pending { display: none; }
+.tab:has(.link-pending), .navlink:has(.link-pending), .vtab:has(.link-pending), .chip:has(.link-pending) { opacity: 0.6; }

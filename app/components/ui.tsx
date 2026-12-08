@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { ThemeToggle } from './ThemeToggle'
+import { PendingLink } from './PendingLink'
 import { Bell } from './Bell'
 import { getSupabase } from '../lib/supabase'
 
@@ -215,9 +216,9 @@ export function ViewTabs({ label, items }: {
   return (
     <nav className="vtabs" aria-label={label}>
       {items.map((i) => (
-        <Link key={i.href} href={i.href} className="vtab" aria-current={i.active ? 'page' : undefined}>
+        <PendingLink key={i.href} href={i.href} className="vtab" aria-current={i.active ? 'page' : undefined}>
           {i.label}{i.count != null && <span className="vtab-count num">{i.count}</span>}
-        </Link>
+        </PendingLink>
       ))}
     </nav>
   )
@@ -238,9 +239,9 @@ export function ChipLink({ href, active, count, children }: {
   href: string; active?: boolean; count?: number; children: ReactNode
 }) {
   return (
-    <Link href={href} className="chip" aria-current={active ? 'page' : undefined}>
+    <PendingLink href={href} className="chip" aria-current={active ? 'page' : undefined}>
       {children}{count != null && <span className="chip-count num">{count}</span>}
-    </Link>
+    </PendingLink>
   )
 }
 
@@ -432,7 +433,7 @@ export async function NavBar({ current, waiting }: { current: string; waiting: n
             <div key={g.name}>
               <div className="side-group">{g.name}</div>
               {g.links.map((l) => (
-                <Link
+                <PendingLink
                   key={l.href}
                   href={l.href}
                   className="navlink"
@@ -441,7 +442,7 @@ export async function NavBar({ current, waiting }: { current: string; waiting: n
                   {ICONS[l.icon]}
                   {l.label}
                   {count(l.href)}
-                </Link>
+                </PendingLink>
               ))}
             </div>
           ))}
@@ -461,7 +462,7 @@ export async function NavBar({ current, waiting }: { current: string; waiting: n
 
       <nav className="tabbar" aria-label="Main">
         {tabLinks.map((t) => (
-          <Link
+          <PendingLink
             key={t.href}
             href={t.href}
             className="tab"
@@ -472,7 +473,7 @@ export async function NavBar({ current, waiting }: { current: string; waiting: n
               {count(t.href)}
             </span>
             {t.label}
-          </Link>
+          </PendingLink>
         ))}
         <details className="tab-more">
           <summary className={`tab${moreActive ? ' is-active' : ''}`}>
@@ -483,7 +484,7 @@ export async function NavBar({ current, waiting }: { current: string; waiting: n
           </summary>
           <div className="more-sheet">
             {sheetLinks.map((l) => (
-              <Link
+              <PendingLink
                 key={l.href}
                 href={l.href}
                 className="navlink"
@@ -491,7 +492,7 @@ export async function NavBar({ current, waiting }: { current: string; waiting: n
               >
                 {ICONS[l.icon]}
                 {l.label}
-              </Link>
+              </PendingLink>
             ))}
             <ThemeToggle />
           </div>
