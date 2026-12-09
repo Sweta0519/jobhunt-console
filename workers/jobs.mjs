@@ -612,9 +612,12 @@ async function pollFor(db, profile, primary, args, min, relevant, exclude, finis
   }
 
   // Full posting text for the resume drafts: hers only, and never allowed to fail the poll.
+  // Every eligible row, not only those at `min`: a draft she asks for by hand on a
+  // lower score otherwise had no text and silently never drafted. Auto-queueing
+  // still applies resumes' own min_score.
   if (primary) {
     try {
-      status.descriptions = await storeDescriptions(db, rows.filter((r) => r.eligible && r.score >= min), fullById);
+      status.descriptions = await storeDescriptions(db, rows.filter((r) => r.eligible), fullById);
     } catch (e) {
       // db errors carry the failing row; print the status only.
       const code = /-> (\d{3})/.exec(e.message)?.[1] || 'error';
