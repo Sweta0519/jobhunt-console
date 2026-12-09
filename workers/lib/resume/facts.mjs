@@ -1,9 +1,10 @@
-// Fact checks on a composed document. Pure: no imports, no env.
+// Fact checks on a composed document. Pure: no env (one import, the pure roleTitle helper).
 //
 // Limit, stated plainly: this catches added numbers, dates, tools, links and
 // employers. It cannot catch a rephrasing that overstates a fact using only
 // words the master already has ("led" for "helped with"). Her review is the
 // last gate, and the diff highlight on the review page exists for that reason.
+import { roleTitle } from './compose.mjs';
 
 const NUMBER_RE = /(?<![\p{L}\d.])\d+(?:[.,]\d+)*(?:%|\+|[kKmM](?!\p{L}))?(?![\p{L}\d])/gu;
 const WORD_RE = /[\p{L}\p{N}][\p{L}\p{N}+#]*/gu;
@@ -193,9 +194,12 @@ export function checkFacts({ doc, master, job = {}, description = "", output = n
   const companyRe = company.length >= 3
     ? new RegExp(`(^|[^\\p{L}\\p{N}])${esc(company)}($|[^\\p{L}\\p{N}])`, 'iu')
     : null;
+  const jobTitle = roleTitle(job.title);
   const termHits = [];
   for (const f of fs) {
-    const t = f.text;
+    let t = f.text;
+    // Code sets the tagline to the exact job title + master parts: the title is not scanned, the rest is.
+    if (f.ref === 'tagline' && jobTitle && (t === jobTitle || t.startsWith(`${jobTitle} | `))) t = t.slice(jobTitle.length);
     if (MARKUP.test(t)) H('markup', f.ref);
     for (const u of urls(t)) if (!corpusLower.includes(u.toLowerCase())) H('contact_or_url', f.ref, u);
 

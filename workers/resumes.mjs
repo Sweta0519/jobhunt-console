@@ -283,7 +283,7 @@ async function draft(db, { dry, jobId, bin, binArgs }) {
             continue;
           }
           const output = normalizeOutput(res.output);
-          const doc = composeDoc(master, output);
+          const doc = composeDoc(master, output, job);
           const facts = checkFacts({ doc, master, job, description: desc.description, output });
           result = { ...facts, doc, output };
           if (!facts.hard.length) break;

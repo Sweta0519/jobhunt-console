@@ -168,3 +168,16 @@ test('an edit by her is checked without the model output', () => {
   const r = checkFacts({ doc, master, job: syntheticJob, description: syntheticPosting });
   assert.ok(hasHard(r, 'number_not_in_source'));
 });
+
+test('exact job title in the tagline is not flagged, an injected posting term still is', () => {
+  const job = { company: 'Initech Widgets', title: 'Support Engineer at Initech Widgets, Kubernetes' };
+  const output = goodOutput();
+  const doc = composeDoc(master, output, job);
+  assert.ok(doc.tagline.startsWith(job.title));
+  const ok = checkFacts({ doc, master, job, description: syntheticPosting, output });
+  assert.deepEqual(ok.hard.filter((h) => h.ref === 'tagline'), []);
+  assert.deepEqual(ok.soft.filter((h) => h.ref === 'tagline'), []);
+  const bad = { ...doc, tagline: `${job.title} | Kubernetes` };
+  const r = checkFacts({ doc: bad, master, job, description: syntheticPosting, output });
+  assert.ok(r.hard.some((h) => h.ref === 'tagline' && h.code === 'posting_term_injected'), JSON.stringify(r.hard));
+});

@@ -24,7 +24,7 @@ Rules for the CV text. These are absolute:
 - First person is implied: no "I", no "the candidate". Keep the master's plain, specific tone and avoid inflated words.
 
 Fields:
-- tagline: built only from words and numbers in the master tagline and master job titles. Do not use the posting's job title unless a master title says the same.
+- tagline: the code replaces it with the posting's exact job title plus the master tagline's other parts. Return the master tagline unchanged.
 - summary: 2 to 4 sentences, at most the master summary's length, leading with what matters most for this posting.
 - skills: reference groups by id. items must be copied character for character from that group's items. Reorder, and drop what does not help. Do not include the languages group: it is added automatically.
 - experience: include every role in the master, in any bullet order. Reference the role by id. Each bullet has text and from, the ids of the master bullets it is based on. A bullet may combine or trim its sources. Use no more bullets than the role has in the master. Do not write titles, companies, locations or dates: they are added automatically.

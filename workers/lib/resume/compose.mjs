@@ -12,6 +12,41 @@ export function normText(s) {
     .replace(/\s*[–—]\s*/g, ', ');
 }
 
+const TAGLINE_MAX = 140; // schema.mjs limit
+
+const ci = (w) => w.replace(/[a-z]/gi, (c) => `[${c.toUpperCase()}${c.toLowerCase()}]`);
+const ACRONYMS = ['EMEA', 'APAC', 'AMER', 'AMERICAS', 'NA', 'NAM', 'LATAM', 'EU', 'UK', 'US', 'USA', 'DACH', 'ANZ', 'CET', 'CEST', 'EST', 'EDT', 'PST', 'PDT', 'CST', 'GMT', 'UTC', 'BST', 'IST', 'ET', 'PT'];
+const REGION_WORDS = ['Europe', 'European', 'Germany', 'German', 'Remote', 'Worldwide', 'Global', 'France', 'Spain', 'Italy', 'Netherlands', 'Ireland', 'Austria', 'Switzerland', 'Poland', 'Portugal', 'Sweden', 'Denmark', 'Norway', 'Finland', 'Belgium', 'UK', 'Britain', 'Canada', 'Australia', 'India', 'Japan', 'Singapore', 'Brazil', 'Mexico', 'Berlin', 'Munich', 'Hamburg', 'Frankfurt', 'Cologne', 'London', 'Dublin', 'Paris', 'Madrid', 'Barcelona', 'Lisbon', 'Amsterdam', 'Vienna', 'Zurich', 'Warsaw', 'Stockholm', 'Copenhagen', 'Sydney', 'Tokyo', 'Toronto', 'New York', 'San Francisco'];
+const TOK = `(?:${ACRONYMS.join('|')}|${REGION_WORDS.map((w) => w.split(' ').map(ci).join('\s+')).join('|')})`;
+const TOK_LIST = String.raw`${TOK}(?:\s*(?:[,/&]|\b[Aa][Nn][Dd]\b|\b[Oo][Rr]\b)?\s*${TOK})*`;
+const BRACKETED = new RegExp(String.raw`\s*[(\[]\s*${TOK_LIST}\s*[)\]]`, 'g');
+const TRAILING = new RegExp(String.raw`(?:\s*[,\-\u2013\u2014:|/]\s*|\s+)${TOK_LIST}\s*$`);
+
+/** Job title without region, location and time-zone qualifiers. '' when nothing is left. */
+export function roleTitle(jobTitle) {
+  let t = String(jobTitle ?? '').trim().replace(BRACKETED, '');
+  if (new RegExp(`^${TOK_LIST}$`).test(t)) return '';
+  for (let prev = null; prev !== t;) { prev = t; t = t.replace(TRAILING, '').trim(); }
+  t = t.replace(/(?:\s*[,\-–—:|/&(\[]|\s+[Aa][Nn][Dd])+\s*$/, '').trim();
+  return t;
+}
+
+/**
+ * Headline rule: starts with the posting's job title (region qualifiers stripped, see roleTitle), then the master
+ * tagline's other " | " segments. No " | " in the master: "<title> | <master>".
+ * Trailing segments drop while over the length cap.
+ */
+export function taglineFor(jobTitle, masterTagline) {
+  const title = roleTitle(jobTitle);
+  const master = String(masterTagline ?? '').trim();
+  if (!title) return master;
+  const segs = master.split(' | ').map((x) => x.trim()).filter(Boolean);
+  const rest = master.includes(' | ') ? segs.slice(1) : segs;
+  const parts = [title, ...rest];
+  while (parts.length > 1 && parts.join(' | ').length > TAGLINE_MAX) parts.pop();
+  return parts.join(' | ');
+}
+
 const bulletOut = (b) => ({ text: normText(b.text), from: (b.from || []).map(String) });
 
 export function normalizeOutput(output) {
@@ -28,7 +63,8 @@ export function normalizeOutput(output) {
   };
 }
 
-export function composeDoc(master, rawOutput) {
+/** `job` ({ title }) is optional: with a title, the tagline is set by code, not the model. */
+export function composeDoc(master, rawOutput, job = null) {
   const output = normalizeOutput(rawOutput);
   const groups = new Map((master.skills || []).map((g) => [g.id, g]));
   const seenGroup = new Set();
@@ -77,7 +113,7 @@ export function composeDoc(master, rawOutput) {
     schema: 1,
     name: master.name,
     contact: master.contact,
-    tagline: output.tagline,
+    tagline: job?.title ? taglineFor(job.title, master.tagline) : output.tagline,
     summary: output.summary,
     skills,
     languages: master.languages,

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { composeDoc, normText } from './compose.mjs';
+import { composeDoc, normText, taglineFor, roleTitle } from './compose.mjs';
 import { syntheticMaster, goodOutput } from './fixtures/load.mjs';
 
 const master = syntheticMaster();
@@ -99,4 +99,47 @@ test('appended projects add no hard failure', async () => {
   const doc = composeDoc(m, goodOutput());
   const r = checkFacts({ doc, master: m, output: goodOutput() });
   assert.deepEqual(r.hard, []);
+});
+
+test('taglineFor: job title replaces the first master segment', () => {
+  const m = 'Senior Customer Support Engineer | 8+ Years Technical Support | Nearly 5 Years B2B SaaS';
+  assert.equal(taglineFor('Senior Support Engineer, EMEA and APAC', m),
+    'Senior Support Engineer | 8+ Years Technical Support | Nearly 5 Years B2B SaaS');
+});
+
+test('taglineFor: master without a pipe gets the title in front', () => {
+  assert.equal(taglineFor('Support Engineer', 'Widget Automation'), 'Support Engineer | Widget Automation');
+});
+
+test('taglineFor: over 140 chars drops trailing segments', () => {
+  const t = taglineFor('T'.repeat(60), `x | ${'a'.repeat(40)} | ${'b'.repeat(40)}`);
+  assert.equal(t, `${'T'.repeat(60)} | ${'a'.repeat(40)}`);
+  assert.ok(t.length <= 140);
+  assert.equal(taglineFor('T'.repeat(200), 'x | y'), 'T'.repeat(200));
+});
+
+test('composeDoc with a job sets the tagline from the title, ignoring the model', () => {
+  const out = goodOutput();
+  out.tagline = 'Something else entirely';
+  const doc = composeDoc(master, out, { title: 'Support Engineer, Integrations' });
+  assert.equal(doc.tagline, 'Support Engineer, Integrations | Support Engineer & Widget Automation');
+});
+
+test('roleTitle strips region and location qualifiers', () => {
+  assert.equal(roleTitle('Senior Support Engineer, EMEA and APAC'), 'Senior Support Engineer');
+  assert.equal(roleTitle('Support Engineer Europe'), 'Support Engineer');
+  assert.equal(roleTitle('Forward Deployed Engineer, Integrations - EU/UK'), 'Forward Deployed Engineer, Integrations');
+  assert.equal(roleTitle('Technical Support Engineer (Remote, Germany)'), 'Technical Support Engineer');
+  assert.equal(roleTitle('Support Engineer – Remote, Germany'), 'Support Engineer');
+  assert.equal(roleTitle('Support Engineer (UK/EU)'), 'Support Engineer');
+  assert.equal(roleTitle('Global Support Engineer'), 'Global Support Engineer');
+  assert.equal(roleTitle('Support Engineer, NA'), 'Support Engineer');
+  assert.equal(roleTitle('Analyst'), 'Analyst');
+  assert.equal(roleTitle('EMEA'), '');
+});
+
+test('taglineFor strips qualifiers and falls back to the master when nothing is left', () => {
+  const m = 'Senior Customer Support Engineer | 8+ Years Technical Support';
+  assert.equal(taglineFor('Senior Support Engineer, EMEA and APAC', m), 'Senior Support Engineer | 8+ Years Technical Support');
+  assert.equal(taglineFor('Remote', m), m);
 });
