@@ -125,6 +125,36 @@ test('composeDoc with a job sets the tagline from the title, ignoring the model'
   assert.equal(doc.tagline, 'Support Engineer, Integrations | Support Engineer & Widget Automation');
 });
 
+const N8N_MASTER = 'Senior Customer Support Engineer | 8+ Years Technical Support | Nearly 5 Years B2B SaaS | n8n & Support Automation';
+
+test('taglineFor: n8n segment dropped for a non-n8n description', () => {
+  assert.equal(taglineFor('Senior Support Engineer', N8N_MASTER, 'Help customers with our API.'),
+    'Senior Support Engineer | 8+ Years Technical Support | Nearly 5 Years B2B SaaS');
+  assert.equal(taglineFor('Senior Support Engineer', N8N_MASTER),
+    'Senior Support Engineer | 8+ Years Technical Support | Nearly 5 Years B2B SaaS');
+});
+
+test('taglineFor: n8n segment kept when the description mentions n8n', () => {
+  assert.equal(taglineFor('Senior Support Engineer', N8N_MASTER, 'Experience with N8N is a plus.'),
+    'Senior Support Engineer | 8+ Years Technical Support | Nearly 5 Years B2B SaaS | n8n & Support Automation');
+});
+
+test('taglineFor: n8n segment kept when the description mentions workflow automation', () => {
+  assert.equal(taglineFor('Senior Support Engineer', N8N_MASTER, 'You will build Workflow Automation for clients.'),
+    'Senior Support Engineer | 8+ Years Technical Support | Nearly 5 Years B2B SaaS | n8n & Support Automation');
+});
+
+test('taglineFor: fallback to the master drops the n8n segment too', () => {
+  assert.equal(taglineFor('Remote', N8N_MASTER, 'Plain posting.'),
+    'Senior Customer Support Engineer | 8+ Years Technical Support | Nearly 5 Years B2B SaaS');
+});
+
+test('composeDoc passes the description to the tagline', () => {
+  const m = { ...master, tagline: N8N_MASTER };
+  assert.ok(!composeDoc(m, goodOutput(), { title: 'Support Engineer' }, 'Plain.').tagline.includes('n8n'));
+  assert.ok(composeDoc(m, goodOutput(), { title: 'Support Engineer' }, 'We use n8n.').tagline.includes('n8n'));
+});
+
 test('roleTitle strips region and location qualifiers', () => {
   assert.equal(roleTitle('Senior Support Engineer, EMEA and APAC'), 'Senior Support Engineer');
   assert.equal(roleTitle('Support Engineer Europe'), 'Support Engineer');

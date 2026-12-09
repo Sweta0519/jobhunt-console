@@ -36,12 +36,19 @@ export function roleTitle(jobTitle) {
  * tagline's other " | " segments. No " | " in the master: "<title> | <master>".
  * Trailing segments drop while over the length cap.
  */
-export function taglineFor(jobTitle, masterTagline) {
+export function taglineFor(jobTitle, masterTagline, description = '') {
   const title = roleTitle(jobTitle);
   const master = String(masterTagline ?? '').trim();
-  if (!title) return master;
+  // A segment naming n8n only stays when the posting itself is about n8n or workflow automation.
+  const wantsN8n = /\bn8n\b|workflow automation/i.test(`${jobTitle ?? ''}\n${description ?? ''}`);
+  const keep = (s) => wantsN8n || !/\bn8n\b/i.test(s);
+  if (!title) {
+    if (!master.includes(' | ')) return master;
+    const all = master.split(' | ').map((x) => x.trim()).filter(Boolean);
+    return [all[0], ...all.slice(1).filter(keep)].join(' | ');
+  }
   const segs = master.split(' | ').map((x) => x.trim()).filter(Boolean);
-  const rest = master.includes(' | ') ? segs.slice(1) : segs;
+  const rest = (master.includes(' | ') ? segs.slice(1) : segs).filter(keep);
   const parts = [title, ...rest];
   while (parts.length > 1 && parts.join(' | ').length > TAGLINE_MAX) parts.pop();
   return parts.join(' | ');
@@ -64,7 +71,7 @@ export function normalizeOutput(output) {
 }
 
 /** `job` ({ title }) is optional: with a title, the tagline is set by code, not the model. */
-export function composeDoc(master, rawOutput, job = null) {
+export function composeDoc(master, rawOutput, job = null, description = job?.description ?? '') {
   const output = normalizeOutput(rawOutput);
   const groups = new Map((master.skills || []).map((g) => [g.id, g]));
   const seenGroup = new Set();
@@ -113,7 +120,7 @@ export function composeDoc(master, rawOutput, job = null) {
     schema: 1,
     name: master.name,
     contact: master.contact,
-    tagline: job?.title ? taglineFor(job.title, master.tagline) : output.tagline,
+    tagline: job?.title ? taglineFor(job.title, master.tagline, description) : output.tagline,
     summary: output.summary,
     skills,
     languages: master.languages,
