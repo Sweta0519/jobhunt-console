@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RELEVANT, CLEARLY_NOT, eligibleFrom, titleFilters, withDefaults, scoreFor, eligibleFor, storeDescriptions } from './jobs.mjs';
-import { locationFit } from './lib/jobfit/jobfit.mjs';
+import { locationFit, opensToGermanyEU } from './lib/jobfit/jobfit.mjs';
 
 const keeps = (title) => RELEVANT.test(title) && !CLEARLY_NOT.test(title);
 
@@ -257,4 +257,39 @@ test('EU and US time zones together in the text keep a bare remote eligible', ()
   assert.ok(r.score > 0, 'score ' + r.score);
   assert.equal(r.score, 19);
   assert.doesNotMatch(r.label, /US\/Canada only/);
+});
+
+// LiteLLM-shaped: Ashby lists one country, title and text open the role to EMEA.
+const litellm = {
+  title: 'Senior Support Engineer, EMEA and APAC',
+  location: 'India Remote',
+  description: "We're looking for a Senior Support Engineer based in EMEA or APAC to own our support queue in those time zones. Own the support queue for EMEA and APAC customers.",
+};
+
+test('Ashby India + EMEA title and text is eligible and text-confirmed (19)', () => {
+  const p = withDefaults({});
+  assert.equal(eligibleFor('India Remote', true, false, p), false); // location alone: still rejected
+  assert.equal(eligibleFor(litellm.location, true, false, p, { title: litellm.title, description: litellm.description }), true);
+  const lf = locationFit({ ...litellm, workplaceType: 'Remote' }, p);
+  assert.equal(lf.score, 19);
+  assert.match(lf.label, /text confirms Germany\/EU-wide/);
+});
+
+test('Ashby India with no EMEA in title or text stays rejected', () => {
+  const p = withDefaults({});
+  const t = { title: 'Support Engineer', description: 'Own the support queue for our customers.' };
+  assert.equal(eligibleFor('Remote, India', true, false, p, t), false);
+});
+
+test('bare EMEA customers alone does not confirm', () => {
+  assert.equal(opensToGermanyEU('Own the support queue for EMEA and APAC customers.'), false);
+  assert.equal(opensToGermanyEU('Engineer based in EMEA or APAC'), true);
+  assert.equal(opensToGermanyEU('EMEA-based, covering EMEA business hours'), true);
+});
+
+test('EMEA title but text restricts to India stays rejected (documented choice)', () => {
+  const p = withDefaults({});
+  const t = { title: 'Support Engineer (EMEA)', description: 'You must be located in India.' };
+  assert.equal(eligibleFor('India Remote', true, false, p, t), false);
+  assert.equal(eligibleFor('India Remote', true, true, p, { title: litellm.title, description: litellm.description }), false); // German required
 });

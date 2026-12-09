@@ -84,7 +84,7 @@ export function detectGerman(text) {
 
 // ---------- Location / remote fit
 // Description text that confirms a remote role is open in Germany or EU-wide.
-const CONFIRMS_GERMANY_EU = /\b(germany|deutschland|anywhere in (the )?(eu|europe|emea)|across (the )?(eu|europe|emea)|any (eu|european) country|eu[- ]wide|europe[- ]wide|emea[- ]wide|all (eu|european) countries|remote (across|within|in) (the )?(eu|europe|emea)|europe,? (the )?middle east, ?(and|or) africa)\b|\b(remote|work|working|hire|hiring)\b[^.\n]{0,25}\b(worldwide|anywhere in the world|from anywhere)\b/;
+const CONFIRMS_GERMANY_EU = /\b(germany|deutschland|anywhere in (the )?(eu|europe|emea)|across (the )?(eu|europe|emea)|any (eu|european) country|eu[- ]wide|europe[- ]wide|emea[- ]wide|all (eu|european) countries|remote (across|within|in) (the )?(eu|europe|emea)|europe,? (the )?middle east, ?(and|or) africa|(based|located|present|living|residing) in (the )?(eu|europe|emea)|(eu|europe|emea)[- ]based|in emea (or|and) apac|emea (business )?hours|emea time ?zones?)\b|\b(remote|work|working|hire|hiring)\b[^.\n]{0,25}\b(worldwide|anywhere in the world|from anywhere)\b/;
 // True when the posting text itself opens a remote role to Germany, the EU, EMEA or anywhere.
 export function opensToGermanyEU(text) { return CONFIRMS_GERMANY_EU.test(String(text || '').toLowerCase()); }
 export function locationFit(job, profile) {
@@ -135,14 +135,21 @@ export function locationFit(job, profile) {
   else if (loc.includes('germany') || loc.includes('berlin') || loc.includes('munich') || loc.includes('münchen')) { score = 5; label = `on-site/hybrid ${job.location}`; }
   else { score = 2; label = `on-site ${job.location || '?'}`; }
   // Region-wide posting whose text restricts to specific countries, e.g. "must be in EMEA in one of the following places Ireland, United Kingdom, Spain or Poland"
-  const restricted = desc.match(/\b(?:must|need to|required to|have to|should) (?:be|reside|live|be located|be based|work)(?: (?:located|based))? in ([a-z ,&/]+?(?:following (?:places|countries|locations)[: ]+[a-z ,&/]+)?)(?:\.|\n|;| and (?!\w+,)| to | with )/)
-    || desc.match(/\b(?:only|exclusively) (?:open to|available to|hiring in|for) (?:candidates|applicants|people)? ?(?:(?:located|based|residing) in )?([a-z ,&/]+?)(?:\.|\n|;)/);
-  let restrictedTo = restricted ? restricted[1].replace(/^(emea|europe|eu|the eu|european union)\b[^a-z]*(in )?(one of the following (places|countries|locations))?[: ]*/i, '').trim().slice(0, 80) : '';
+  const restrictedTo = restrictedCountries(desc);
   if (restrictedTo && remote) {
     const okHere = /\b(germany|deutschland|eu\b|european union|europe|emea|eea|dach|worldwide|anywhere|global)/.test(restrictedTo);
     if (!okHere && /[a-z]{4,}/.test(restrictedTo)) { score = 0; label = `remote, but only for: ${restrictedTo}`; }
   }
   return { score, label, remote, hybrid, restrictedTo };
+}
+
+// Country list a posting restricts itself to ("must be located in India"), or ''.
+// Region words at the start (EMEA, Europe, EU) are stripped, so "must be in EMEA" gives ''.
+export function restrictedCountries(descText) {
+  const desc = String(descText || '').toLowerCase();
+  const restricted = desc.match(/\b(?:must|need to|required to|have to|should) (?:be|reside|live|be located|be based|work)(?: (?:located|based))? in ([a-z ,&/]+?(?:following (?:places|countries|locations)[: ]+[a-z ,&/]+)?)(?:\.|\n|;| and (?!\w+,)| to | with )/)
+    || desc.match(/\b(?:only|exclusively) (?:open to|available to|hiring in|for) (?:candidates|applicants|people)? ?(?:(?:located|based|residing) in )?([a-z ,&/]+?)(?:\.|\n|;)/);
+  return restricted ? restricted[1].replace(/^(emea|europe|eu|the eu|european union)\b[^a-z]*(in )?(one of the following (places|countries|locations))?[: ]*/i, '').trim().slice(0, 80) : '';
 }
 
 // ---------- Role/title fit

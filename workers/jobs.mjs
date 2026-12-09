@@ -23,7 +23,7 @@ import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { owners, forOwner, parseArgs } from './lib/db.mjs';
 import { sleep } from './lib/sources.mjs';
-import { DEFAULT_PROFILE, loadProfile, scoreJob } from './lib/jobfit/jobfit.mjs';
+import { DEFAULT_PROFILE, loadProfile, scoreJob, opensToGermanyEU, restrictedCountries } from './lib/jobfit/jobfit.mjs';
 import { resolveFull } from './lib/resume/resolve.mjs';
 import { BOARDS, fetchBoard } from './lib/boards/fetch.mjs';
 import { byHost } from './lib/boards/pace.mjs';
@@ -60,9 +60,18 @@ export const CLEARLY_NOT =
  * Germany or an EU/EMEA-wide posting, or a bare "Remote" that names no country
  * yet. A single non-German country never qualifies, whatever "remote" it adds.
  */
-export function eligibleFrom(location, remote, germanRequired) {
+export function eligibleFrom(location, remote, germanRequired, text) {
   if (germanRequired) return false;
   const loc = String(location || '').toLowerCase();
+  // Ashby often lists one country (the HQ or the first hire) for a role whose
+  // title or text opens it to EMEA. Only a remote posting, and only when the
+  // text does not then restrict to a country list without Germany/EU.
+  if (text && remote === true && !eligibleFrom(location, remote, germanRequired)) {
+    const open = /\b(emea|europe|eu)\b/i.test(String(text.title || '')) || opensToGermanyEU(text.description);
+    const restricted = restrictedCountries(text.description);
+    const blocked = restricted && !/\b(germany|deutschland|eu\b|european union|europe|emea|eea|dach|worldwide|anywhere|global)/.test(restricted) && /[a-z]{4,}/.test(restricted);
+    if (open && !blocked) return true;
+  }
   if (/german|deutschland|berlin|hamburg|münchen|munich|frankfurt|köln|cologne|stuttgart|düsseldorf/.test(loc)) return true;
   if (/\beu\b|\beea\b|european union|\beurope\b|emea/.test(loc)) return true;
   const rest = loc
@@ -108,8 +117,8 @@ export function titleFilters(profile) {
  * ones in a hybridOkCities city, so a Berlin office job stops counting for
  * someone who wants Germany-remote or Hamburg hybrid.
  */
-export function eligibleFor(location, remote, germanRequired, profile) {
-  if (!eligibleFrom(location, remote, germanRequired)) return false;
+export function eligibleFor(location, remote, germanRequired, profile, text) {
+  if (!eligibleFrom(location, remote, germanRequired, text)) return false;
   if (profile.eligibility !== 'remote-or-home') return true;
   const loc = String(location || '').toLowerCase();
   const home = (profile.locations?.hybridOkCities || []).some((c) => loc.includes(c));
@@ -222,7 +231,7 @@ export function decideRow(ctx, { id, source, company, posting: p, prev, twin, dr
   const scored = scoreFor({ title, company: company.name, location: p.location, description: p.description }, ctx.profile);
   const germanRequired = !!p.germanFlag || scored.germanRequired;
   const remote = p.remote !== undefined ? p.remote : scored.remote;
-  const eligible = eligibleFor(p.location, remote, germanRequired, ctx.profile) && !otherRegionTitle(title);
+  const eligible = eligibleFor(p.location, remote, germanRequired, ctx.profile, { title, description: p.description }) &&!otherRegionTitle(title);
   const isNew = !prev;
   // Most relevant titles on a big board are other countries. Keep what a view can show.
   if (isNew && !eligible && !germanRequired) return { skip: 'ineligible' };
