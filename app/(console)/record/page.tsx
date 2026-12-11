@@ -58,12 +58,12 @@ export default async function Record({
   const [{ data: contribs }, { data: outreach }, { data: apps }] = await Promise.all([
     q.order('happened_at', { ascending: false }).limit(200),
     supabase.from('outreach').select('status'),
-    supabase.from('jobs').select('status,interviewed,applied_at').in('status', ['applied', 'shortlisted', 'interview', 'rejected']).gte('applied_at', '2026-04-25'),
+    supabase.from('jobs').select('status,interviewed,interview_rounds,applied_at').in('status', ['applied', 'shortlisted', 'interview', 'rejected']).gte('applied_at', '2026-04-25'),
   ])
   const appRows = apps || []
   const appFunnel = {
     applied: appRows.length,
-    interviewed: appRows.filter((a) => a.interviewed || a.status === 'interview').length,
+    interviewed: appRows.filter((a) => a.interviewed || (a.interview_rounds ?? 0) > 0 || a.status === 'interview').length,
     rejected: appRows.filter((a) => a.status === 'rejected').length,
     waiting: appRows.filter((a) => a.status === 'applied').length,
   }

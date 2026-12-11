@@ -12,7 +12,7 @@ export type Job = {
   location: string | null; score: number | null; score_notes: Record<string, string> | null
   german_required: boolean; eligible: boolean | null; status: string; closed: boolean
   first_seen_at: string; posted_date: string | null
-  applied_at: string | null; interviewed: boolean | null
+  applied_at: string | null; interviewed: boolean | null; interview_rounds?: number | null
   outcome_at: string | null; outcome_note: string | null; outcome_source: string | null
   source: string; backlog: boolean; draft_requested_at: string | null
 }
@@ -34,17 +34,32 @@ export const FEED_CREDITS: Record<string, { label: string; url: string }> = {
 export function outcomeLine(j: Job, now = Date.now()): string {
   const day = (v: string | null) =>
     v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Berlin' }) : ''
+  const rounds = roundsReached(j)
+  const when = j.outcome_at ? ` ${day(j.outcome_at)}` : ''
+  const appliedOn = j.applied_at ? ` · applied ${day(j.applied_at)}` : ''
   if (j.status === 'rejected') {
-    return `${j.interviewed ? 'Interviewed, then rejected' : 'Rejected'}${j.outcome_at ? ` ${day(j.outcome_at)}` : ''}${j.applied_at ? ` · applied ${day(j.applied_at)}` : ''}`
+    return `${rounds > 0 ? `Rejected after round ${rounds}` : 'Rejected at application'}${when}${appliedOn}`
   }
-  if (j.status === 'interview' || j.interviewed) {
-    return `Interviewing${j.outcome_at ? `, last step ${day(j.outcome_at)}` : ''}${j.applied_at ? ` · applied ${day(j.applied_at)}` : ''}`
+  if (j.status === 'interview' || rounds > 0) {
+    return `Interviewing${rounds > 0 ? `, round ${rounds}` : ''}${j.outcome_at ? `, last step ${day(j.outcome_at)}` : ''}${appliedOn}`
   }
   if (j.status === 'applied' && j.applied_at) {
     const days = Math.floor((now - new Date(j.applied_at).getTime()) / 86_400_000)
     return `Applied ${day(j.applied_at)} · no reply for ${days} day${days === 1 ? '' : 's'}`
   }
   return ''
+}
+
+/** Furthest interview round reached; `interviewed` with no count yet means at least the first call. */
+export function roundsReached(j: Pick<Job, 'interviewed' | 'interview_rounds'>): number {
+  const n = j.interview_rounds ?? 0
+  return n > 0 ? n : j.interviewed ? 1 : 0
+}
+
+/** Short label for a round count: '' when none, 'Round 1 (screen)', 'Round 2', ... */
+export function stageLabel(n: number): string {
+  if (!n || n < 1) return ''
+  return n === 1 ? 'Round 1 (screen)' : `Round ${n}`
 }
 export type Outreach = {
   id: string; person_id: string | null; person_name: string; person_url: string | null; company: string | null

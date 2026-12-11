@@ -216,7 +216,23 @@ export async function setJobStatus(id: string, status: string) {
     patch.outcome_source = 'manual'
     if (status === 'interview') patch.interviewed = true
   }
+  // Interviewing means at least the first call happened; never lower a higher count.
+  if (status === 'interview') {
+    const { data } = await supabase.from('jobs').select('interview_rounds').eq('id', id).single()
+    patch.interview_rounds = Math.max(data?.interview_rounds ?? 0, 1)
+  }
   const { error } = await supabase.from('jobs').update(patch).eq('id', id)
+  return error ? fail(error.message) : ok()
+}
+
+/** Furthest interview round reached (0 to 10). Does not touch status or the outcome source. */
+export async function setInterviewRounds(id: string, n: number) {
+  const { supabase } = await requireOwner()
+  const rounds = Math.min(10, Math.max(0, Math.trunc(Number(n)) || 0))
+  const { error } = await supabase
+    .from('jobs')
+    .update({ interview_rounds: rounds, interviewed: rounds > 0, updated_at: now() })
+    .eq('id', id)
   return error ? fail(error.message) : ok()
 }
 
