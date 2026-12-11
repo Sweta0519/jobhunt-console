@@ -73,6 +73,8 @@ test('eligibleRoles: needs title filter, eligibility and an explicit region; use
   assert.equal(eligibleRoles([p({ location: 'Remote, United States', remote: true })], ctx, 'Acme').length, 0);
   assert.equal(eligibleRoles([p({ title: 'Support Engineer (EMEA)', location: 'Remote', remote: true })], ctx, 'Acme').length, 1);
   assert.equal(eligibleRoles([p({ title: 'Backend Engineer', location: 'Berlin' })], ctx, 'Acme').length, 0);
+  assert.equal(eligibleRoles([p({ title: 'Customer Success - EMEA', location: 'France Remote', remote: true, description: 'Based in EMEA.' })], ctx, 'Acme').length, 1, 'EMEA title and based in EMEA is not ruled out');
+  assert.equal(eligibleRoles([p({ title: 'Customer Success - EMEA', location: 'Saudi Arabia Remote', remote: true, description: 'Based in Saudi Arabia and working remotely.' })], ctx, 'Acme').length, 0, 'pinned to a non-German place is not auto-confirm');
   const profB = withDefaults({ titles: { relevant: 'backend', exclude: 'zzzz' } });
   const ctxB = { profile: profB, ...titleFilters(profB) };
   assert.equal(eligibleRoles([p({ title: 'Backend Engineer', location: 'Berlin' })], ctxB, 'Acme').length, 1);

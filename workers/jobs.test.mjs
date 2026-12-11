@@ -281,6 +281,33 @@ test('Ashby India + EMEA title and text is eligible and text-confirmed (19)', ()
   assert.match(lf.label, /text confirms Germany\/EU-wide/);
 });
 
+test('non-German country location: EMEA is not ruled out, a pinned place is', () => {
+  const t = (title, description) => ({ title, description });
+  const E = (loc, title, description) => eligibleFrom(loc, true, false, t(title, description));
+  // real postings
+  assert.equal(E('India Remote', 'Senior Support Engineer, EMEA and APAC', "We're looking for a Senior Support Engineer based in EMEA or APAC to own our support queue"), true);
+  assert.equal(E('France Remote', 'Senior Customer Success - EMEA', "help us keep delivering value to our customers in EMEA. You'll be based in Europe and work remotely."), true);
+  assert.equal(E('Spain - Barcelona Remote', 'Clinical Support Team Lead (Spain)', 'lead a team based in several European locations. Plan coverage across European time zones. Based in or willing to relocate to Barcelona, and able to work from our office'), false);
+  assert.equal(E('Saudi Arabia Remote', 'Customer Success Manager (Middle East)', 'Based in Saudi Arabia and working remotely. You report to the VP of Customer Success EMEA.'), false);
+  assert.equal(E('Spain, Italy Remote', 'Solution Engineer - SEMEA', "collaborating across Europe, North America. We let you work from wherever you're based."), false);
+  assert.equal(E('France Remote', 'Support Engineer - EMEA', ''), true);
+  // text-only rules
+  assert.equal(E('Spain Remote', 'Support Engineer', 'Based in Europe, with experience in SaaS.'), true);
+  assert.equal(E('Spain Remote', 'Support Engineer', 'EMEA-based, covering EMEA business hours'), true);
+  assert.equal(E('Spain Remote', 'Support Engineer', 'Cover European time zones for customers in EMEA.'), false);
+  assert.equal(E('France Remote', 'Support Engineer - EMEA', 'Please work from our Madrid office.'), false);
+  assert.equal(E('France Remote', 'Support Engineer - EMEA', 'Based in Spain. We also hire in Germany.'), true); // Germany wins
+  assert.equal(eligibleFrom('Spain Remote', true, false, t('Support Engineer', 'we hire remotely in Spain, Portugal and Germany')), true);
+  assert.equal(eligibleFrom('Spain Remote', true, false, t('Support Engineer', 'You must be located in Spain or Portugal. Germany office is separate.')), false);
+  assert.equal(eligibleFrom('United Kingdom, Germany, Spain Remote', true, false), true);
+  assert.equal(eligibleFrom('Remote', true, false), true);
+  assert.equal(eligibleFrom('Europe Remote', true, false), true);
+  assert.equal(eligibleFrom('Remote, Global', true, false), true);
+  assert.equal(eligibleFrom('Worldwide', true, false), true);
+  assert.equal(eligibleFrom('Remote - EMEA', true, false), true);
+  assert.equal(eligibleFrom('Spain Remote', true, true, t('Support', 'hiring in Germany')), false); // German required
+});
+
 test('Ashby India with no EMEA in title or text stays rejected', () => {
   const p = withDefaults({});
   const t = { title: 'Support Engineer', description: 'Own the support queue for our customers.' };

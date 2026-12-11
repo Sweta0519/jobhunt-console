@@ -65,21 +65,46 @@ export function namesGermanyEU(location) {
   return /german|deutschland|berlin|hamburg|münchen|munich|frankfurt|köln|cologne|stuttgart|düsseldorf/.test(loc) || /\beu\b|\beea\b|european union|\beurope\b|emea/.test(loc);
 }
 
+const NAMES_GERMANY_TEXT = /\b(germany|deutschland|berlin|hamburg|münchen|munich|frankfurt|köln|cologne|stuttgart|düsseldorf)\b/i;
+// The hire itself is based in EMEA/Europe/the EU: "based in EMEA or APAC",
+// "You'll be based in Europe", "EMEA-based". Time-zone phrases, "across Europe"
+// and "customers in EMEA" do not match.
+const BASED_IN_REGION = /\b(?:based|located|residing|living)\s+in\s+(?:the\s+)?(?:emea|europe|eu|european union)\b|\b(?:emea|europe|eu)-based\b/i;
+// A place the text pins the hire to: a proper noun after "based in", "located
+// in", "relocate to" or "work from our ... office".
+const PINNED_PLACE = /\b(?:[Bb]ased|[Ll]ocated|[Rr]esiding|[Rr]elocate|[Rr]elocating)\s+(?:in|to)\s+([A-Z][\p{L}-]*(?:\s+[A-Z][\p{L}-]*){0,2})|\b[Ww]ork from our\s+([A-Z][\p{L}-]*(?:\s+[A-Z][\p{L}-]*){0,2})\s+office/gu;
+const REGION_WORD = /^(emea|europe|european|eu|apac|latam|asia|africa|americas|north america|south america|middle east|the)\b/i;
+function pinnedElsewhere(description) {
+  for (const m of String(description || '').matchAll(PINNED_PLACE)) {
+    const place = (m[1] || m[2] || '').trim();
+    if (place && !REGION_WORD.test(place) && !NAMES_GERMANY_TEXT.test(place)) return true;
+  }
+  return false;
+}
+
 export function eligibleFrom(location, remote, germanRequired, text) {
   if (germanRequired) return false;
   const loc = String(location || '').toLowerCase();
-  // Ashby often lists one country (the HQ or the first hire) for a role whose
-  // title or text opens it to EMEA. Only a remote posting, and only when the
-  // text does not then restrict to a country list without Germany/EU.
+  // Her rule: Germany remote is picked, and EMEA is not ruled out. A remote
+  // posting whose location names a non-German country or city (Ashby often lists
+  // the HQ or first hire) passes when the title names EMEA/Europe/EU as a whole
+  // word, or the text says the hire is based in EMEA/Europe/the EU, or the text
+  // names Germany or a German city as an allowed place (Germany wins over a
+  // pinned place). It fails when the text pins the hire to one non-German place
+  // ("based in Saudi Arabia", "relocate to Barcelona", "work from our Madrid
+  // office") or a restriction list leaves out Germany/EU. Time-zone phrases,
+  // "across Europe" and "customers in EMEA" alone do not count.
   if (text && remote === true && !eligibleFrom(location, remote, germanRequired)) {
-    const open = /\b(emea|europe|eu)\b/i.test(String(text.title || '')) || opensToGermanyEU(text.description);
+    const desc = String(text.description || '');
+    const germany = NAMES_GERMANY_TEXT.test(`${text.title || ''}\n${desc}`);
+    const open = germany || (!pinnedElsewhere(desc) && (/\b(emea|europe|eu)\b/i.test(String(text.title || '')) || BASED_IN_REGION.test(desc)));
     const restricted = restrictedCountries(text.description);
     const blocked = restricted && !/\b(germany|deutschland|eu\b|european union|europe|emea|eea|dach|worldwide|anywhere|global)/.test(restricted) && /[a-z]{4,}/.test(restricted);
     if (open && !blocked) return true;
   }
   if (namesGermanyEU(loc)) return true;
   const rest = loc
-    .replace(/remote|hybrid|on-?site|full-?time|part-?time|contract|permanent|anywhere/g, ' ')
+    .replace(/remote|hybrid|on-?site|full-?time|part-?time|contract|permanent|anywhere|worldwide|global/g, ' ')
     .replace(/[^a-z]+/g, ' ')
     .trim();
   return rest === '' && remote !== false;
