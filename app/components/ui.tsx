@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import Link from 'next/link'
 import { PendingLink } from './PendingLink'
 import { NavLinks } from './NavLinks'
@@ -56,6 +56,12 @@ export function StatusBadge({ status }: { status: string }) {
     ans_blank: { tone: 'inert', glyph: '·', label: 'Left for you' },
     ans_upload: { tone: 'inert', glyph: '↑', label: 'Attach' },
     form_partial: { tone: 'wait', glyph: '◷', label: 'May be incomplete' },
+
+    // jobs board column headers: the stage names live here so no page prints a status word itself
+    col_found: { tone: 'inert', glyph: '·', label: 'Found' },
+    col_cv: { tone: 'wait', glyph: '✎', label: 'CV ready' },
+    col_applied: { tone: 'done', glyph: '✓', label: 'Applied' },
+    col_interview: { tone: 'done', glyph: '✓', label: 'Interview' },
 
     failed: { tone: 'fail', glyph: '▲', label: 'Failed' },
 
@@ -184,6 +190,25 @@ export function Stat({
     <Link href={href} className={`stat${tone ? ` ${tone}` : ''}`}>
       {inner}
     </Link>
+  )
+}
+
+/**
+ * Job score as a conic ring. Tier by number: 85+ good, 70-84 amber, below that
+ * muted. The number is always printed, so colour is never the only signal.
+ */
+export function ScoreRing({ score, small }: { score: number | null | undefined; small?: boolean }) {
+  const tier = score == null ? 'none' : score >= 85 ? 'good' : score >= 70 ? 'warn' : 'low'
+  const pct = score == null ? 0 : Math.max(0, Math.min(100, score))
+  return (
+    <span
+      className={`ring ring-${tier}${small ? ' ring-sm' : ''} num`}
+      style={{ '--p': `${pct}%` } as CSSProperties}
+      role="img"
+      aria-label={score == null ? 'No score' : `Score ${score}`}
+    >
+      <span className="ring-n">{score ?? '-'}</span>
+    </span>
   )
 }
 
@@ -338,14 +363,7 @@ export const ICONS: Record<string, ReactNode> = Object.fromEntries(
 )
 
 export function BrandMark() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 64 64" aria-hidden="true">
-      <path d="M23 15v-4.5a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4V15" fill="none" stroke="#1f6c9f" strokeWidth="4.5" />
-      <rect x="3" y="14" width="58" height="46" rx="11" fill="#1f6c9f" />
-      <path d="M17 28.5l9.5 8-9.5 8" fill="none" stroke="#fff" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M32.5 44.5h14" stroke="#9fd6f7" strokeWidth="5.5" strokeLinecap="round" />
-    </svg>
-  )
+  return <span className="brand-mark" aria-hidden="true">J</span>
 }
 
 type NavItem = { href: string; label: string; icon: string; primaryOnly?: boolean }

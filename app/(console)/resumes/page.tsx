@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { requirePrimary, reasonCopy, type FactFlag } from '../../lib/resumes'
-import { PageHeader, ViewTabs, Empty, StatusBadge, formatDay } from '../../components/ui'
+import { PageHeader, ViewTabs, Empty, StatusBadge, ScoreRing, formatDay } from '../../components/ui'
 import { ActionButton } from '../../components/ActionButton'
 import { Logo } from '../../components/Logo'
 import { requeueResume, cancelRequeue } from '../../actions'
@@ -113,7 +113,7 @@ export default async function Resumes({ searchParams }: { searchParams: Promise<
                         j.title
                       )}
                     </h2>
-                    <span className="score num" aria-label={`Score ${j.score ?? 'none'}`}>{j.score ?? '-'}</span>
+                    <ScoreRing score={j.score} />
                   </div>
                   <div className="card-meta">{j.company}{when ? ` · ${when}` : ''}</div>
                   <div className="card-tags">

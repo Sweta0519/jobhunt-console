@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { requireOwner } from '../../lib/supabase'
 import { getToday, tokenDaysLeft } from '../../lib/queries'
-import { Section, Stat, Empty, StatusBadge, ExternalLink, formatDay, relative } from '../../components/ui'
+import { Section, Stat, Empty, StatusBadge, ScoreRing, ExternalLink, formatDay, relative } from '../../components/ui'
 import { Logo } from '../../components/Logo'
 import { LocationText } from '../../components/LocationText'
 import { Preview } from '../../components/Preview'
@@ -223,7 +223,7 @@ export default async function Today() {
                     <Logo name={j.company} slug={j.company_slug} path={logos.get(j.company_slug ?? '')} size={24} />
                     {j.careers_url || j.url ? <ExternalLink href={(j.careers_url || j.url)!}>{j.title}</ExternalLink> : j.title}
                   </h3>
-                  <span className="score num">{j.score ?? '—'}</span>
+                  <ScoreRing score={j.score} />
                 </div>
                 <div className="card-meta">
                   {j.company} · {j.location ? <LocationText text={j.location} /> : null}

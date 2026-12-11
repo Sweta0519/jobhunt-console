@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requirePrimary, flagCopy, flagWhere, reasonCopy, type ResumeDraft, type MasterDoc, type FactFlag } from '../../../lib/resumes'
-import { PageHeader, StatusBadge, ExternalLink, Section } from '../../../components/ui'
+import { PageHeader, StatusBadge, ScoreRing, ExternalLink, Section } from '../../../components/ui'
 import { ActionButton } from '../../../components/ActionButton'
 import { Logo } from '../../../components/Logo'
 import { Editable } from '../Editable'
@@ -124,7 +124,7 @@ export default async function ResumeReview({
           compact
           lead={<Logo name={job.company} slug={job.company_slug} path={co?.logo_path as string | null | undefined} size={36} />}
           title={job.title}
-          actions={<span className="score num">{job.score ?? '-'}</span>}
+          actions={<ScoreRing score={job.score} />}
         >
           <div className="row">
             <span className="card-meta">{job.company}</span>

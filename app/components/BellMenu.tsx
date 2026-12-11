@@ -68,7 +68,7 @@ export function BellMenu({ notes: serverNotes }: { notes: Note[] }) {
           border: 'none',
           cursor: 'pointer',
           background: open ? 'var(--surface-2)' : 'transparent',
-          color: count ? 'var(--text)' : 'var(--faint)',
+          color: count ? 'var(--text)' : 'var(--muted)',
           fontSize: 15,
           lineHeight: 1,
           fontFamily: 'inherit',
@@ -163,7 +163,7 @@ function Group({ label, notes }: { label: string; notes: Note[] }) {
           fontSize: 10.5,
           letterSpacing: '0.08em',
           textTransform: 'uppercase',
-          color: 'var(--faint)',
+          color: 'var(--muted)',
           fontWeight: 600,
         }}
       >
@@ -179,7 +179,7 @@ function Group({ label, notes }: { label: string; notes: Note[] }) {
                 {n.body.slice(0, 90)}
               </span>
             )}
-            <span style={{ color: 'var(--faint)', fontSize: 11 }}>{ago(n.created_at)} ago</span>
+            <span style={{ color: 'var(--muted)', fontSize: 11 }}>{ago(n.created_at)} ago</span>
           </>
         )
         const style: React.CSSProperties = {

@@ -1,5 +1,5 @@
 import { requireOwner } from '../../lib/supabase'
-import { outcomeLine, FEED_CREDITS, type Job } from '../../lib/queries'
+import { outcomeLine, roundsReached, FEED_CREDITS, type Job } from '../../lib/queries'
 import {
   PageHeader,
   ViewTabs,
@@ -7,20 +7,33 @@ import {
   ChipLink,
   Empty,
   StatusBadge,
+  ScoreRing,
   ExternalLink,
   formatDay,
 } from '../../components/ui'
 import { ActionButton } from '../../components/ActionButton'
 import { JobPromptButton } from '../../components/JobPromptButton'
 import Link from 'next/link'
+import type { CSSProperties } from 'react'
 import { Logo } from '../../components/Logo'
 import { LocationText } from '../../components/LocationText'
 import { FilterBar } from '../../components/Interactive'
-import { setJobStatus, requestDraft } from '../../actions'
+import { setJobStatus, setInterviewRounds, requestDraft } from '../../actions'
 
 // Exactly the columns the Job type uses; select('*') shipped the rest for nothing.
 const JOB_COLUMNS =
-  'id,company,company_slug,title,url,careers_url,location,score,score_notes,german_required,eligible,status,closed,first_seen_at,posted_date,applied_at,interviewed,outcome_at,outcome_note,outcome_source,source,backlog,draft_requested_at'
+  'id,company,company_slug,title,url,careers_url,location,score,score_notes,german_required,eligible,status,closed,first_seen_at,posted_date,applied_at,interviewed,interview_rounds,outcome_at,outcome_note,outcome_source,source,backlog,draft_requested_at'
+
+const BOARD_TOP = 8
+
+/** Compact place for a board card: "Germany and 12 more", else the first two entries. */
+function shortLocation(text?: string | null) {
+  if (!text) return 'location unknown'
+  const items = text.split(',').map((s) => s.trim()).filter(Boolean)
+  if (items.length <= 2) return items.join(', ') || 'location unknown'
+  if (items.some((s) => /^germany\b/i.test(s))) return `Germany and ${items.length - 1} more`
+  return `${items.slice(0, 2).join(', ')} and ${items.length - 2} more`
+}
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Jobs' }
@@ -28,7 +41,7 @@ export const metadata = { title: 'Jobs' }
 export default async function Jobs({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; outcome?: string; year?: string; sort?: string }>
+  searchParams: Promise<{ view?: string; outcome?: string; year?: string; sort?: string; stage?: string }>
 }) {
   const sp = await searchParams
   const view = sp.view || 'open'
@@ -85,7 +98,7 @@ export default async function Jobs({
     .sort(sort === 'newest' ? byNewest : (a, b) => (b.score ?? -1) - (a.score ?? -1))
   const funnel = {
     applied: applied.length,
-    interviewed: applied.filter((j) => j.interviewed || j.status === 'interview').length,
+    interviewed: applied.filter((j) => roundsReached(j) > 0 || j.status === 'interview').length,
     rejected: applied.filter((j) => j.status === 'rejected').length,
     waiting: applied.filter((j) => j.status === 'applied').length,
   }
@@ -95,9 +108,14 @@ export default async function Jobs({
   const byOutcome = {
     all: applied,
     waiting: applied.filter((j) => j.status === 'applied'),
-    interview: applied.filter((j) => j.status === 'interview' || (j.interviewed && j.status !== 'rejected')),
+    interview: applied.filter((j) => j.status === 'interview' || (roundsReached(j) > 0 && j.status !== 'rejected')),
     rejected: applied.filter((j) => j.status === 'rejected'),
+    rejected_interview: applied.filter((j) => j.status === 'rejected' && roundsReached(j) > 0),
   }
+  // Open roles that already have a CV draft (her only; the second owner never sees drafts).
+  const stage = sp.stage === 'cv' && isPrimary ? 'cv' : ''
+  const withDraft = (j: Job) => draftOf.has(j.id)
+  const openList = stage === 'cv' ? open.filter(withDraft) : open
   const shown =
     view === 'applied'
       ? byOutcome[outcome as keyof typeof byOutcome] ?? applied
@@ -105,11 +123,40 @@ export default async function Jobs({
         ? german
         : view === 'backlog'
           ? backlog
-          : open
+          : openList
+
+  // Pipeline board: each role sits in one column, best match first. The CV column is hers alone.
+  const byScore = (a: Job, b: Job) => (b.score ?? -1) - (a.score ?? -1)
+  const nextOf = (key: string, j: Job) => {
+    if (key === 'found') {
+      if (!isPrimary) return 'Next: review and apply'
+      return j.draft_requested_at ? 'Next: wait for the CV draft' : 'Next: draft a CV'
+    }
+    if (key === 'cv') return 'Next: review and apply'
+    if (key === 'applied') {
+      const days = j.applied_at ? Math.max(0, Math.floor((Date.now() - new Date(j.applied_at).getTime()) / 86_400_000)) : null
+      return days == null ? 'Next: follow up' : `Next: follow up, day ${days}`
+    }
+    return 'Next: prep and follow up'
+  }
+  const columns = [
+    { key: 'found', badge: 'col_found', jobs: open.filter((j) => !(isPrimary && withDraft(j))).sort(byScore), href: '/jobs?sort=score' },
+    ...(isPrimary
+      ? [{ key: 'cv', badge: 'col_cv', jobs: open.filter(withDraft).sort(byScore), href: '/jobs?stage=cv' }]
+      : []),
+    {
+      key: 'applied',
+      badge: 'col_applied',
+      jobs: byOutcome.waiting.filter((j) => !j.interviewed).sort(byScore),
+      href: '/jobs?view=applied&outcome=waiting',
+    },
+    { key: 'interview', badge: 'col_interview', jobs: [...byOutcome.interview].sort(byScore), href: '/jobs?view=applied&outcome=interview' },
+  ]
+  const board = view === 'board'
 
   return (
     <>
-      <main className="shell">
+      <main className={`shell${board ? ' shell-wide' : ''}`}>
         <PageHeader title="Jobs">
           <p>
             Only Germany remote or EU-wide remote counts. Roles requiring German are kept
@@ -117,6 +164,12 @@ export default async function Jobs({
           </p>
         </PageHeader>
 
+        <Toolbar label="Jobs layout">
+          <ChipLink href="/jobs" active={!board}>List</ChipLink>
+          <ChipLink href="/jobs?view=board" active={board}>Board</ChipLink>
+        </Toolbar>
+
+        {!board && (
         <ViewTabs
           label="Job lists"
           items={[
@@ -128,8 +181,38 @@ export default async function Jobs({
               : []),
           ]}
         />
+        )}
 
-        {view === 'open' && open.length > 0 && (
+        {board && (
+          <div className="board" style={{ '--cols': columns.length } as CSSProperties}>
+            {columns.map((c) => (
+              <section key={c.key} className="board-col">
+                <div className="board-head">
+                  <StatusBadge status={c.badge} />
+                  <span className="board-count num">{c.jobs.length}</span>
+                </div>
+                {c.jobs.length === 0 && <p className="board-empty">Nothing here.</p>}
+                {c.jobs.slice(0, BOARD_TOP).map((j) => (
+                  <article key={j.id} className="board-card">
+                    <div className="board-card-main">
+                      <h3 className="board-title">
+                        {j.careers_url || j.url ? <ExternalLink href={(j.careers_url || j.url)!}>{j.title}</ExternalLink> : j.title}
+                      </h3>
+                      <div className="board-meta">{j.company} · {shortLocation(j.location)}</div>
+                      <div className="board-next">{nextOf(c.key, j)}</div>
+                    </div>
+                    <ScoreRing score={j.score} small />
+                  </article>
+                ))}
+                {c.jobs.length > 0 && (
+                  <Link href={c.href} className="board-more">Show all {c.jobs.length}</Link>
+                )}
+              </section>
+            ))}
+          </div>
+        )}
+
+        {!board && view === 'open' && open.length > 0 && (
           <Toolbar
             label="Sort jobs"
             meta={
@@ -143,7 +226,7 @@ export default async function Jobs({
           </Toolbar>
         )}
 
-        {view === 'applied' && appliedAll.length > 0 && (
+        {!board && view === 'applied' && appliedAll.length > 0 && (
           <>
             <Toolbar label="Year" scroll>
               {years.map((y) => (
@@ -169,15 +252,16 @@ export default async function Jobs({
               <ChipLink href={`/jobs?view=applied&year=${year}&outcome=waiting`} count={byOutcome.waiting.length} active={outcome === 'waiting'}>Waiting</ChipLink>
               <ChipLink href={`/jobs?view=applied&year=${year}&outcome=interview`} count={byOutcome.interview.length} active={outcome === 'interview'}>Interviewing</ChipLink>
               <ChipLink href={`/jobs?view=applied&year=${year}&outcome=rejected`} count={byOutcome.rejected.length} active={outcome === 'rejected'}>Rejected</ChipLink>
+              <ChipLink href={`/jobs?view=applied&year=${year}&outcome=rejected_interview`} count={byOutcome.rejected_interview.length} active={outcome === 'rejected_interview'}>Rejected after interview</ChipLink>
             </Toolbar>
           </>
         )}
 
-        {shown.length === 0 ? (
+        {board ? null : shown.length === 0 ? (
           <Empty>Nothing here.</Empty>
         ) : (
             <FilterBar
-              key={`${view}|${sort}|${year}|${outcome}`}
+              key={`${view}|${sort}|${year}|${outcome}|${stage}`}
               placeholder="Filter by company, title or location…  (press /)"
               total={shown.length}
             >
@@ -192,7 +276,7 @@ export default async function Jobs({
                     <Logo name={j.company} slug={j.company_slug} path={logos.get(j.company_slug ?? '')} />
                     {j.careers_url || j.url ? <ExternalLink href={(j.careers_url || j.url)!}>{j.title}</ExternalLink> : j.title}
                   </h3>
-                  <span className="score num">{j.score ?? '-'}</span>
+                  <ScoreRing score={j.score} />
                 </div>
                 <div className="card-meta">
                   {j.company} · {j.location ? <LocationText text={j.location} /> : 'location unknown'}
@@ -206,6 +290,9 @@ export default async function Jobs({
                 </div>
                 <div className="card-tags">
                   <StatusBadge status={j.status} />
+                  {j.status === 'rejected' && roundsReached(j) > 0 && (
+                    <span className="chip">after round {roundsReached(j)}</span>
+                  )}
                   {draftOf.get(j.id) && (
                     <Link href={`/resumes/${draftOf.get(j.id)!.id}`}>
                       <StatusBadge status={draftOf.get(j.id)!.status === 'draft' ? 'draft_ready' : 'approved'} />
@@ -239,6 +326,16 @@ export default async function Jobs({
                       confirm={`Record a rejection from ${j.company}?`}
                     >
                       Rejected
+                    </ActionButton>
+                  )}
+                  {APPLIED.includes(j.status) && roundsReached(j) < 10 && (
+                    <ActionButton small action={setInterviewRounds.bind(null, j.id, roundsReached(j) + 1)}>
+                      + round
+                    </ActionButton>
+                  )}
+                  {APPLIED.includes(j.status) && roundsReached(j) > 0 && (
+                    <ActionButton small action={setInterviewRounds.bind(null, j.id, roundsReached(j) - 1)}>
+                      - round
                     </ActionButton>
                   )}
                   {isPrimary && ['found', 'saved'].includes(j.status) && !j.closed && !draftOf.get(j.id) && (

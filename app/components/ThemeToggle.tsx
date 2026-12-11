@@ -73,7 +73,7 @@ export function ThemeToggle() {
             lineHeight: 1,
             fontFamily: 'inherit',
             background: theme === o.value ? 'var(--surface-2)' : 'transparent',
-            color: theme === o.value ? 'var(--text)' : 'var(--faint)',
+            color: theme === o.value ? 'var(--text)' : 'var(--muted)',
           }}
         >
           <span aria-hidden="true">{o.glyph}</span>

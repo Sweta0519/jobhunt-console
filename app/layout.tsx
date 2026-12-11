@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
+import { Inter, Space_Grotesk, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import { ThemeScript } from './components/ThemeToggle'
 
@@ -16,12 +16,13 @@ export const viewport: Viewport = {
 }
 
 // Self-hosted at build time: no render-blocking request to Google's CSS host.
-const geist = Geist({ subsets: ['latin'], display: 'swap', variable: '--font-geist-sans' })
+const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-inter' })
+const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], display: 'swap', variable: '--font-space' })
 const geistMono = Geist_Mono({ subsets: ['latin'], display: 'swap', variable: '--font-geist-mono' })
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${geist.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable} ${geistMono.variable}`}>
       <head>
         <ThemeScript />
       </head>
