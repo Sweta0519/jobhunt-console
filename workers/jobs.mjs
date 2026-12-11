@@ -51,15 +51,20 @@ export { BOARDS };
 // product line, not a role family, and both registered as relevant. Solutions
 // Engineer, Solutions Architect and Solutions Consultant are the real targets.
 export const RELEVANT =
-  /(support|solutions? (engineer|architect|consultant)|success|technical account|customer engineer|forward deployed|implementation|onboarding|service desk|helpdesk|escalation)/i;
+  /(support|solutions? (engineer|architect|consultant)|success|technical account|customer engineer|forward deployed|implementation|onboarding|service desk|helpdesk|help ?desk|escalation|customer reliability|technical specialist|kundenservice|kundendienst)/i;
 export const CLEARLY_NOT =
-  /(intern|working student|werkstudent|praktik|sales development|account executive|recruiter|designer|marketing manager|data scientist|frontend|backend engineer|software engineer)/i;
+  /(\bintern(ship)?s?\b|working student|werkstudent|praktik|sales development|account executive|recruiter|designer|marketing manager|data scientist|frontend|backend engineer|software engineer)/i;
 
 /**
  * Her rule, applied to a board posting. Same shape as the import's check:
  * Germany or an EU/EMEA-wide posting, or a bare "Remote" that names no country
  * yet. A single non-German country never qualifies, whatever "remote" it adds.
  */
+export function namesGermanyEU(location) {
+  const loc = String(location || '').toLowerCase();
+  return /german|deutschland|berlin|hamburg|münchen|munich|frankfurt|köln|cologne|stuttgart|düsseldorf/.test(loc) || /\beu\b|\beea\b|european union|\beurope\b|emea/.test(loc);
+}
+
 export function eligibleFrom(location, remote, germanRequired, text) {
   if (germanRequired) return false;
   const loc = String(location || '').toLowerCase();
@@ -72,8 +77,7 @@ export function eligibleFrom(location, remote, germanRequired, text) {
     const blocked = restricted && !/\b(germany|deutschland|eu\b|european union|europe|emea|eea|dach|worldwide|anywhere|global)/.test(restricted) && /[a-z]{4,}/.test(restricted);
     if (open && !blocked) return true;
   }
-  if (/german|deutschland|berlin|hamburg|münchen|munich|frankfurt|köln|cologne|stuttgart|düsseldorf/.test(loc)) return true;
-  if (/\beu\b|\beea\b|european union|\beurope\b|emea/.test(loc)) return true;
+  if (namesGermanyEU(loc)) return true;
   const rest = loc
     .replace(/remote|hybrid|on-?site|full-?time|part-?time|contract|permanent|anywhere/g, ' ')
     .replace(/[^a-z]+/g, ' ')
@@ -225,13 +229,23 @@ export const coTitleKey = (companyName, title) => `${core(companyName)}|${normTi
  * never draft: that is what keeps a newly read board from announcing weeks of
  * old roles as news.
  */
-export function decideRow(ctx, { id, source, company, posting: p, prev, twin, drafted, appliedKeys, firstRun = false, label = '' }) {
+export function postingVerdict(ctx, companyName, p) {
   const title = String(p.title || '').trim();
-  if (!title || !ctx.relevant.test(title) || ctx.exclude.test(title)) return { skip: 'filter' };
-  const scored = scoreFor({ title, company: company.name, location: p.location, description: p.description }, ctx.profile);
+  if (!title || !ctx.relevant.test(title) || ctx.exclude.test(title)) return { relevant: false, eligible: false, explicit: false };
+  const scored = scoreFor({ title, company: companyName, location: p.location, description: p.description }, ctx.profile);
   const germanRequired = !!p.germanFlag || scored.germanRequired;
   const remote = p.remote !== undefined ? p.remote : scored.remote;
-  const eligible = eligibleFor(p.location, remote, germanRequired, ctx.profile, { title, description: p.description }) &&!otherRegionTitle(title);
+  const eligible = eligibleFor(p.location, remote, germanRequired, ctx.profile, { title, description: p.description }) && !otherRegionTitle(title);
+  // Blank location passes eligibleFrom, so "explicit" needs a named region.
+  const explicit = namesGermanyEU(p.location) || /\b(emea|europe|eu|dach|germany)\b/i.test(title) || (remote === true && opensToGermanyEU(p.description));
+  return { relevant: true, eligible, explicit: !!explicit, germanRequired, remote, scored };
+}
+
+export function decideRow(ctx, { id, source, company, posting: p, prev, twin, drafted, appliedKeys, firstRun = false, label = '' }) {
+  const title = String(p.title || '').trim();
+  const v = postingVerdict(ctx, company.name, p);
+  if (!v.relevant) return { skip: 'filter' };
+  const { scored, germanRequired, remote, eligible } = v;
   const isNew = !prev;
   // Most relevant titles on a big board are other countries. Keep what a view can show.
   if (isNew && !eligible && !germanRequired) return { skip: 'ineligible' };

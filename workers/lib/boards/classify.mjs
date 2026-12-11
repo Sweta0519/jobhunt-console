@@ -2,7 +2,9 @@
 //
 // A name match alone never enables a board. Free empty accounts squat on big
 // names, and a same-named company elsewhere is common. Auto-confirm needs name
-// plus domain evidence, or a job URL that proves the link.
+// plus domain evidence, or a job URL that proves the link. The one exception
+// lives in workers/boards.mjs: a review verdict is promoted when the board lists
+// an eligible Germany/EU/EMEA role and autoTie() finds a tie.
 
 const LEGAL = new Set(['gmbh', 'ag', 'se', 'inc', 'ltd', 'llc', 'bv', 'nv', 'plc', 'corp', 'corporation', 'co', 'company', 'kg', 'ug', 'sarl', 'sas', 'ab', 'oy', 'as', 'limited', 'srl', 'spa', 'pty', 'mbh', 'pvt', 'private', 'lp', 'llp']);
 const GENERIC = new Set(['group', 'holding', 'holdings', 'technologies', 'technology', 'tech', 'labs', 'lab', 'software', 'systems', 'solutions', 'hq', 'io', 'ai', 'app', 'global', 'international', 'germany', 'deutschland', 'europe', 'emea', 'the', 'db', 'com']);

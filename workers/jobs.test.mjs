@@ -26,6 +26,10 @@ test('keeps the support-family titles she is actually looking for', () => {
     'Onboarding Manager',
     'Service Desk Analyst',
     'Escalation Engineer',
+    'Support Engineer, International',
+    'Internal Tools Support Engineer',
+    'IT Help Desk Specialist',
+    'Customer Reliability Engineer',
   ]) {
     assert.equal(keeps(title), true, `should keep: ${title}`);
   }
@@ -45,6 +49,8 @@ test('drops the obvious non-matches', () => {
     'Sales Development Representative',
     'Product Designer',
     'Working Student, Marketing',
+    'Support Engineer Intern',
+    'Customer Success Internship',
     'Backend Engineer',
     'Tech Lead, Security and Identity Platform',
     'Senior Site Reliability Engineer (APAC)',

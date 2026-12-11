@@ -39,7 +39,7 @@ function evidenceLine(e: Record<string, unknown> | null): string {
 export default async function Boards() {
   const { supabase } = await requireOwner()
 
-  const [{ data: cands }, { data: watched }, { data: names }, { data: jobs }] = await Promise.all([
+  const [{ data: cands }, { data: watched }, { data: names }, { data: jobs }, { data: autos }] = await Promise.all([
     supabase
       .from('board_candidates')
       .select('company_slug,kind,token,status,board_name,board_url,postings,relevant,sample_titles,evidence')
@@ -55,6 +55,12 @@ export default async function Boards() {
       .order('name'),
     supabase.from('companies').select('slug,name,is_target'),
     supabase.from('jobs').select('company_slug').eq('closed', false).eq('eligible', true),
+    // Boards the worker enabled on its own, so a wrong one can be undone.
+    supabase
+      .from('board_candidates')
+      .select('company_slug,kind,token')
+      .eq('status', 'confirmed')
+      .not('evidence->>auto', 'is', null),
   ])
 
   const nameOf = new Map((names || []).map((c) => [c.slug as string, c.name as string]))
@@ -69,6 +75,9 @@ export default async function Boards() {
     .filter((c) => ['unsupported', 'hint'].includes(c.status) && (c.relevant > 0 || c.status === 'unsupported' || isTarget.get(c.company_slug)))
     .slice(0, 50)
   const watching = (watched as Watched[]) || []
+  const autoOf = new Map(
+    ((autos as { company_slug: string; kind: string; token: string }[]) || []).map((a) => [`${a.company_slug}|${a.kind}|${a.token}`, a])
+  )
 
   return (
     <>
@@ -141,15 +150,22 @@ export default async function Boards() {
             <Empty>No boards yet.</Empty>
           ) : (
             <List>
-              {watching.map((c) => (
+              {watching.map((c) => {
+                const auto = autoOf.get(`${c.slug}|${c.board_kind}|${c.board_token}`)
+                return (
                 <ListRow
                   key={c.slug}
                   lead={<Logo name={c.name} slug={c.slug} path={c.logo_path} />}
                   title={c.name}
-                  meta={`${c.board_kind} · ${open.get(c.slug) ?? 0} open`}
+                  meta={`${c.board_kind} · ${open.get(c.slug) ?? 0} open${auto ? ' · Added automatically' : ''}`}
                   trail={
                     <>
                       <StatusBadge status="board_watching" />
+                      {auto && (
+                        <ActionButton small action={decideBoard.bind(null, auto.company_slug, auto.kind, auto.token, false)}>
+                          Not them
+                        </ActionButton>
+                      )}
                       <ActionButton
                         small
                         action={setCompanyWatch.bind(null, c.slug, false)}
@@ -160,7 +176,8 @@ export default async function Boards() {
                     </>
                   }
                 />
-              ))}
+                )
+              })}
             </List>
           )}
         </Section>

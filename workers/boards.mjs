@@ -9,12 +9,16 @@
 // This repository and its Actions logs are public. In Actions this prints
 // counts only: no company, token, URL or owner label, ever (lib/publiclog.mjs).
 // A board is enabled only when its name AND a domain or an employer URL agree
-// (lib/boards/classify.mjs). Everything else goes to her for review, or is
-// parked when it has no relevant title.
+// (lib/boards/classify.mjs). One exception: a review candidate is also enabled
+// when the board lists a role that passes her title filter and names Germany,
+// the EU or EMEA, and autoTie() finds an identity tie that stored data does not
+// contradict. The notification says so and the boards page can undo it.
+// Everything else goes to her for review, or is parked when it has no relevant title.
 
 import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
 import { owners, forOwner, parseArgs } from './lib/db.mjs';
-import { loadOwnerProfile, titleFilters } from './jobs.mjs';
+import { loadOwnerProfile, titleFilters, postingVerdict } from './jobs.mjs';
 import { fetchProbe, leverName } from './lib/boards/fetch.mjs';
 import { classify, tokensFor, core } from './lib/boards/classify.mjs';
 import { checkCareers } from './lib/boards/careers.mjs';
@@ -26,6 +30,9 @@ import { detail, who, isLocal, safeCode } from './lib/publiclog.mjs';
 export const PROBE_ORDER = ['ashby', 'greenhouse', 'lever', 'recruitee', 'personio', 'teamtailor', 'workable'];
 const DAY = 86_400_000;
 const HARVEST_MAX = 20;
+const RECHECK_MAX = 60;
+const REVIEW_RECHECK_MS = 20 * 3_600_000;
+const PARKED_RECHECK_MS = 7 * DAY;
 const POOL = 4;
 
 export const boardUrl = (kind, token) =>
@@ -72,6 +79,35 @@ export function pickCompanies(companies, { limit = 100, requestedOnly = false, n
   return picked.sort((a, b) => probeRank(a) - probeRank(b) || String(a.slug).localeCompare(String(b.slug))).slice(0, limit);
 }
 
+/**
+ * Postings that pass this owner's title filter, are open to her under her own
+ * eligibility rule, and name Germany, the EU or EMEA outright. Pure.
+ * ctx { profile, relevant, exclude }
+ */
+export function eligibleRoles(postings, ctx, companyName) {
+  return (postings || []).filter((p) => {
+    const v = postingVerdict(ctx, companyName, p);
+    return v.relevant && v.eligible && v.explicit;
+  });
+}
+
+/**
+ * The identity tie that lets a review candidate be enabled, or null. Pure.
+ * Stored data that contradicts the board (a known domain the board never links,
+ * an untrusted guessed careers domain) vetoes. nameNear alone is never enough.
+ */
+export function autoTie(company, evidence, kind, token, probe) {
+  const ev = evidence || {};
+  if (ev.careers && !ev.trustedDomain) return null;
+  if (company.domain && !ev.domainKnown) return null;
+  if (ev.domainKnown || ev.domainName) return 'domain';
+  const compact = core(company.name).replace(/ /g, '');
+  if (ev.nameExact && compact.length >= 4) return 'name';
+  const tokenCore = String(token || '').replace(/\.teamtailor\.com$/, '').replace(/-/g, '').toLowerCase();
+  if (!probe?.name && ev.mention >= 0.8 && compact.length >= 4 && tokenCore === compact) return 'mention';
+  return null;
+}
+
 async function pool(items, n, fn) {
   const queue = [...items];
   await Promise.all(
@@ -109,8 +145,9 @@ async function runFor(db, profile, args) {
   const dry = !!args['dry-run'];
   const limit = Math.max(1, Math.min(500, Number(args.limit) || 100));
   const { relevant, exclude } = titleFilters(profile);
+  const ctx = { profile, relevant, exclude };
   const finish = dry ? async () => {} : await db.startRun('boards');
-  const sum = { probed: 0, confirmed: 0, review: 0, parked: 0, incomplete: 0, harvested: 0, enabled: 0, careers: 0, ld_seen: 0 };
+  const sum = { probed: 0, confirmed: 0, review: 0, parked: 0, incomplete: 0, harvested: 0, rechecked: 0, enabled: 0, careers: 0, ld_seen: 0 };
   try {
     const gate = makeGate();
     const limiter = makeLimiter({ gapOf: (h) => gapMs(h) });
@@ -126,17 +163,31 @@ async function runFor(db, profile, args) {
       '?select=slug,name,domain,board_kind,board_token,board_block,board_fail_count,is_target,priority,origin,next_probe_at,probe_requested_at,careers_checked_at&order=slug.asc'
     );
     const bySlug = new Map(companies.map((c) => [c.slug, c]));
-    const existing = new Map(
-      (await db.selectAll('board_candidates', '?select=company_slug,kind,token,status&order=company_slug.asc')).map((r) => [`${r.company_slug}|${r.kind}|${r.token}`, r.status])
+    const existingRows = await db.selectAll(
+      'board_candidates',
+      '?select=company_slug,kind,token,status,evidence,last_checked_at,relevant,board_name,board_url,postings,sample_titles&order=company_slug.asc'
     );
+    const existing = new Map(existingRows.map((r) => [`${r.company_slug}|${r.kind}|${r.token}`, r.status]));
+    const autoList = new Map(); // key -> {slug, name, kind, token, title}
     const candidates = new Map(); // rows to write
     let reviewNow = 0;
 
     // Never overwrite a decision of hers.
     const keep = (key) => ['rejected', 'accepted'].includes(existing.get(key));
+    const autoOk = (company, kind) =>
+      PROBE_ORDER.includes(kind) && !(company.board_kind && company.board_token) && !company.board_block && !isStaffing(company.name);
     const record = (company, kind, token, probe, verdict, evidence) => {
       const key = `${company.slug}|${kind}|${token}`;
       if (keep(key)) return null;
+      if (verdict === 'review' && autoOk(company, kind)) {
+        const tag = autoTie(company, evidence, kind, token, probe);
+        const roles = tag ? eligibleRoles(probe.postings, ctx, company.name) : [];
+        if (roles.length) {
+          verdict = 'confirmed';
+          evidence = { ...evidence, auto: tag, eligible: roles.length };
+          autoList.set(key, { slug: company.slug, name: company.name, kind, token, title: String(roles[0].title || '').trim() });
+        }
+      }
       const rel = relevantCount(probe.posts);
       const status = candidateStatus(verdict, rel, company);
       if (!status) return null;
@@ -233,6 +284,48 @@ async function runFor(db, profile, args) {
       patch(c.slug, { careers_checked_at: when, careers_status: res.status });
     };
 
+    // Step 2b: look again at candidates waiting for her. A board that has since
+    // listed an eligible role can now pass the auto-confirm rule.
+    if (!args['requested-only']) {
+      const now = Date.now();
+      const age = (r) => (r.last_checked_at ? now - Date.parse(r.last_checked_at) : Infinity);
+      const dueRows = existingRows
+        .filter((r) => {
+          if (!PROBE_ORDER.includes(r.kind)) return false;
+          if (!((r.status === 'review' && age(r) >= REVIEW_RECHECK_MS) || (r.status === 'parked' && age(r) >= PARKED_RECHECK_MS))) return false;
+          const c = bySlug.get(r.company_slug);
+          return !!c && !(c.board_kind && c.board_token) && !c.board_block && !isStaffing(c.name);
+        })
+        .sort((a, b) => (a.status === b.status ? 0 : a.status === 'review' ? -1 : 1) || (b.relevant || 0) - (a.relevant || 0) || (Date.parse(a.last_checked_at) || 0) - (Date.parse(b.last_checked_at) || 0))
+        .slice(0, RECHECK_MAX);
+      await pool(dueRows, POOL, async (r) => {
+        const c = bySlug.get(r.company_slug);
+        if (enable.has(c.slug)) return;
+        const parkIt = () => candidates.set(`${r.company_slug}|${r.kind}|${r.token}`, {
+          company_slug: r.company_slug, kind: r.kind, token: r.token, status: 'parked', board_name: r.board_name ?? null, board_url: r.board_url ?? null,
+          postings: r.postings ?? 0, relevant: r.relevant ?? 0, sample_titles: r.sample_titles ?? [], evidence: r.evidence ?? {}, last_checked_at: new Date().toISOString(),
+        });
+        try {
+          const probe = await call(r.kind, r.token, () => fetchProbe(r.kind, r.token));
+          sum.rechecked++;
+          if (!probe) { parkIt(); return; }
+          if (r.kind === 'lever' && !probe.name) probe.name = await call(r.kind, r.token, () => leverName(r.token));
+          const ev = r.evidence || {};
+          const stored = c.domain ? String(c.domain).toLowerCase().replace(/^www\./, '') : null;
+          let { verdict, evidence } = ev.careers
+            ? classify({ name: c.name, domain: stored }, probe, { viaUrl: !!ev.viaUrl })
+            : classify(c, probe, { viaUrl: !!ev.viaUrl });
+          if (ev.careers) {
+            if (!ev.trustedDomain && verdict === 'confirmed') verdict = 'review';
+            evidence = { ...evidence, careers: true, trustedDomain: !!ev.trustedDomain };
+          }
+          const res = record(c, r.kind, r.token, probe, verdict, evidence);
+          if (!res) parkIt(); // rejected or empty now: stop asking every day
+          consider(c.slug, r.kind, r.token, res);
+        } catch { /* the next run looks again */ }
+      });
+    }
+
     // Steps 3 and 4: pick, then probe.
     const picked = pickCompanies(companies, { limit, requestedOnly: !!args['requested-only'] });
     const patches = new Map();
@@ -298,6 +391,22 @@ async function runFor(db, profile, args) {
             title: `${n} job board${n === 1 ? '' : 's'} need a look`,
             body: 'Tell the console whether each one is the right company.',
             url: '/companies/boards', entity_ref: 'boards', dedupe_key: `boards_review:${nowIso.slice(0, 10)}`,
+          }],
+          { onConflict: 'owner,dedupe_key' }
+        );
+      }
+      // Boards enabled by the eligible-role rule: say so, so she can undo a wrong one.
+      const autos = [...autoList.entries()].filter(([, a]) => enable.get(a.slug)?.kind === a.kind && enable.get(a.slug)?.token === a.token);
+      if (autos.length) {
+        const n = autos.length;
+        const keys = autos.map(([k]) => k).sort().join(',');
+        await db.upsert(
+          'notifications',
+          [{
+            kind: 'boards_auto', severity: 'news',
+            title: `Now watching ${n} new job board${n === 1 ? '' : 's'}`,
+            body: autos.map(([, a]) => `${a.name}: ${a.title}`).join('\n').slice(0, 1000) + '\nWrong company? Open Job boards.',
+            url: '/companies/boards', entity_ref: 'boards', dedupe_key: `boards_auto:${createHash('sha1').update(keys).digest('hex').slice(0, 16)}`,
           }],
           { onConflict: 'owner,dedupe_key' }
         );

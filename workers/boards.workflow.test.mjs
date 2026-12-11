@@ -95,6 +95,13 @@ test('in the workers that run in Actions, a console call never prints a company,
   }
 });
 
+test('boards.mjs never passes the auto-confirm list to a console call', () => {
+  for (const [i, line] of read('workers/boards.mjs').split('\n').entries()) {
+    if (!/console\.(log|info|warn|error)\s*\(/.test(line)) continue;
+    assert.ok(!/autoList|autos\b/.test(line), `workers/boards.mjs:${i + 1} prints the auto list`);
+  }
+});
+
 test('resumes.mjs logs a keyed hash of the job id, never the id', () => {
   const src = read('workers/resumes.mjs');
   assert.ok(!/event\('draft', \{ job: row\.job_id/.test(src));
