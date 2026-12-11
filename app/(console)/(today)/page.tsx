@@ -3,6 +3,7 @@ import { requireOwner } from '../../lib/supabase'
 import { getToday, tokenDaysLeft } from '../../lib/queries'
 import { Section, Stat, Empty, StatusBadge, ExternalLink, formatDay, relative } from '../../components/ui'
 import { Logo } from '../../components/Logo'
+import { LocationText } from '../../components/LocationText'
 import { Preview } from '../../components/Preview'
 import { postPreviews } from '../../lib/avatars'
 
@@ -225,7 +226,7 @@ export default async function Today() {
                   <span className="score num">{j.score ?? '—'}</span>
                 </div>
                 <div className="card-meta">
-                  {j.company} · {j.location}
+                  {j.company} · {j.location ? <LocationText text={j.location} /> : null}
                 </div>
                 {j.score_notes?.location && (
                   <p className="sub" style={{ marginTop: 8 }}>

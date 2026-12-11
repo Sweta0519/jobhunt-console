@@ -17,6 +17,7 @@ import {
 import { CopyButton } from '../../../components/ActionButton'
 import { DrillActions } from '../../../components/DrillActions'
 import { Logo } from '../../../components/Logo'
+import { LocationText } from '../../../components/LocationText'
 import { setPrepStatus } from '../../../actions'
 
 export const dynamic = 'force-dynamic'
@@ -182,7 +183,7 @@ export default async function Company({ params }: { params: Promise<{ slug: stri
                   }
                   meta={
                     <>
-                      {j.location ?? 'location not stated'}
+                      {j.location ? <LocationText text={j.location} /> : 'location not stated'}
                       {j.applied_at ? ` · applied ${formatDay(j.applied_at)}` : ` · seen ${formatDay(j.first_seen_at)}`}
                       {j.score != null ? ` · score ${j.score}` : ''}
                     </>

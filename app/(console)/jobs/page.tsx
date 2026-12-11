@@ -14,6 +14,7 @@ import { ActionButton } from '../../components/ActionButton'
 import { JobPromptButton } from '../../components/JobPromptButton'
 import Link from 'next/link'
 import { Logo } from '../../components/Logo'
+import { LocationText } from '../../components/LocationText'
 import { FilterBar } from '../../components/Interactive'
 import { setJobStatus, requestDraft } from '../../actions'
 
@@ -194,7 +195,7 @@ export default async function Jobs({
                   <span className="score num">{j.score ?? '-'}</span>
                 </div>
                 <div className="card-meta">
-                  {j.company} · {j.location || 'location unknown'}
+                  {j.company} · {j.location ? <LocationText text={j.location} /> : 'location unknown'}
                   {j.posted_date ? ` · posted ${formatDay(j.posted_date)}` : ''}
                   {FEED_CREDITS[j.source] && (
                     <>

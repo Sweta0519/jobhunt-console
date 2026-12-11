@@ -82,9 +82,45 @@ function pinnedElsewhere(description) {
   return false;
 }
 
+// Places a title can name. Countries and common cities, whole words, any case.
+// Germany and German cities are not listed: they are ours. Ambiguous words
+// (Chad, Jordan) are left out; Georgia and Jersey only count in AMBIGUOUS_PLACE.
+const TITLE_PLACES = new RegExp(
+  '\\b(' + [
+    'afghanistan', 'albania', 'algeria', 'argentina', 'armenia', 'australia', 'austria', 'azerbaijan', 'bahrain', 'bangladesh',
+    'belarus', 'belgium', 'bolivia', 'bosnia', 'brazil', 'bulgaria', 'cambodia', 'cameroon', 'canada', 'chile', 'china',
+    'colombia', 'costa rica', 'croatia', 'cyprus', 'czechia', 'czech republic', 'denmark', 'dominican republic', 'ecuador',
+    'egypt', 'estonia', 'ethiopia', 'finland', 'france', 'ghana', 'greece', 'guatemala', 'hong kong', 'hungary', 'iceland',
+    'india', 'indonesia', 'iraq', 'ireland', 'israel', 'italy', 'japan', 'kazakhstan', 'kenya', 'korea', 'south korea',
+    'kuwait', 'latvia', 'lebanon', 'lithuania', 'luxembourg', 'malaysia', 'malta', 'mexico', 'morocco', 'netherlands',
+    'new zealand', 'nigeria', 'norway', 'oman', 'pakistan', 'panama', 'peru', 'philippines', 'poland', 'portugal',
+    'puerto rico', 'qatar', 'romania', 'saudi arabia', 'serbia', 'singapore', 'slovakia', 'slovenia', 'south africa',
+    'spain', 'sri lanka', 'sweden', 'switzerland', 'taiwan', 'thailand', 'tunisia', 'turkey', 'turkiye', 'uae',
+    'united arab emirates', 'united kingdom', 'united states', 'ukraine', 'uruguay', 'venezuela', 'vietnam',
+    'london', 'paris', 'dublin', 'amsterdam', 'barcelona', 'madrid', 'lisbon', 'warsaw', 'tel aviv', 'sydney', 'tokyo',
+    'toronto', 'new york', 'san francisco', 'seattle', 'chicago', 'boston', 'austin', 'dubai', 'bangalore', 'sao paulo',
+    'mexico city', 'melbourne', 'zurich', 'vienna', 'stockholm', 'copenhagen', 'milan', 'rome', 'prague', 'budapest',
+    'north america',
+  ].join('|') + ')\\b', 'i');
+// Region abbreviations are upper case in titles; "us" and "uk" as words would be too loose otherwise.
+const TITLE_REGION_ABBR = /\b(AMER|AMERICAS?|APAC|APJ|NAMER|LATAM|US|USA|UK|ANZ)\b/;
+// Georgia and Jersey are places only in parentheses or after a dash or comma at the end.
+const AMBIGUOUS_PLACE = /(?:\([^)]*\b(?:georgia|jersey)\b[^)]*\)|[,–—-]\s*(?:georgia|jersey)\s*$)/i;
+const TITLE_OURS = /\b(emea|europe|european|eu|dach|germany|deutschland)\b/i;
+/** The title names a non-German place and no EMEA/Europe/EU/DACH/Germany. A language in parentheses ("Arabic speaking") is not a place. */
+export function titleNamesOtherPlace(title) {
+  const t = String(title || '');
+  if (!t || TITLE_OURS.test(t) || NAMES_GERMANY_TEXT.test(t)) return false;
+  return TITLE_PLACES.test(t) || TITLE_REGION_ABBR.test(t) || AMBIGUOUS_PLACE.test(t);
+}
+
 export function eligibleFrom(location, remote, germanRequired, text) {
   if (germanRequired) return false;
   const loc = String(location || '').toLowerCase();
+  // A title that names one non-German place ("Solutions Architect (South Korea)",
+  // "Support Engineer, UK") does not become eligible through a bare "Remote".
+  // A title that also names EMEA/Europe/EU/DACH/Germany stays with the rules below.
+  if (text && titleNamesOtherPlace(text.title) && !namesGermanyEU(loc)) return false;
   // Her rule: Germany remote is picked, and EMEA is not ruled out. A remote
   // posting whose location names a non-German country or city (Ashby often lists
   // the HQ or first hire) passes when the title names EMEA/Europe/EU as a whole

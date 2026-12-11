@@ -308,6 +308,22 @@ test('non-German country location: EMEA is not ruled out, a pinned place is', ()
   assert.equal(eligibleFrom('Spain Remote', true, true, t('Support', 'hiring in Germany')), false); // German required
 });
 
+test('a country named in the title is not cured by a bare Remote', () => {
+  const E = (title, loc) => eligibleFrom(loc, true, false, { title, description: '' });
+  assert.equal(E('Senior Solutions Architect (South Korea)', 'Remote'), false);
+  assert.equal(E('Support Engineer (AMER - Weekends)', 'Remote, AMER Remote'), false);
+  assert.equal(E('Technical Support Engineer, UK', 'Remote'), false);
+  assert.equal(E('Support Engineer, Germany', 'Remote'), true);
+  assert.equal(E('Support Engineer (Germany or UK)', 'Remote'), true);
+  assert.equal(E('Technical Support Engineer - EMEA', 'United Kingdom, Germany Remote'), true);
+  assert.equal(E('TAM (EMEA, Paris)', 'Remote'), true);
+  assert.equal(E('Customer Engineer (Arabic speaking)', 'Albania, Algeria, Germany, Spain Remote'), true);
+  assert.equal(E('Support Engineer', 'Remote'), true);
+  assert.equal(E('Support Engineer (Georgia)', 'Remote'), false);
+  assert.equal(E('Georgia Tech Support Engineer', 'Remote'), true);
+  assert.equal(E('Support Engineer (South Korea)', 'Germany Remote'), true);
+});
+
 test('Ashby India with no EMEA in title or text stays rejected', () => {
   const p = withDefaults({});
   const t = { title: 'Support Engineer', description: 'Own the support queue for our customers.' };

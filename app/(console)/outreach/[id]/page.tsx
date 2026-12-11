@@ -6,6 +6,7 @@ import { outreachPrompt, linkedinChatUrl } from '../../../lib/prompts'
 import { PageHeader, StatusBadge, KeyValues, formatDay, relative } from '../../../components/ui'
 import { ActionButton, CopyButton } from '../../../components/ActionButton'
 import { Logo } from '../../../components/Logo'
+import { LocationText } from '../../../components/LocationText'
 import { InlineEdit } from '../../../components/Interactive'
 import {
   approveOutreach,
@@ -114,7 +115,7 @@ export default async function OutreachDetail({ params }: { params: Promise<{ id:
                 )}
               </p>
               <p className="card-meta">
-                {job.location} {job.score != null ? `· score ${job.score}` : ''}
+                {job.location ? <LocationText text={job.location} /> : null} {job.score != null ? `· score ${job.score}` : ''}
               </p>
             </div>
           </>
