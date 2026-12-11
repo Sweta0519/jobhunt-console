@@ -140,17 +140,18 @@ export default async function Jobs({
     return 'Next: prep and follow up'
   }
   const columns = [
-    { key: 'found', badge: 'col_found', jobs: open.filter((j) => !(isPrimary && withDraft(j))).sort(byScore), href: '/jobs?sort=score' },
+    { key: 'found', badge: 'col_found', note: 'Open roles, best match first', jobs: open.filter((j) => !(isPrimary && withDraft(j))).sort(byScore), href: '/jobs?sort=score' },
     ...(isPrimary
-      ? [{ key: 'cv', badge: 'col_cv', jobs: open.filter(withDraft).sort(byScore), href: '/jobs?stage=cv' }]
+      ? [{ key: 'cv', badge: 'col_cv', note: 'Drafted, not yet applied', jobs: open.filter(withDraft).sort(byScore), href: '/jobs?stage=cv' }]
       : []),
     {
       key: 'applied',
       badge: 'col_applied',
+      note: 'This year, no interview yet',
       jobs: byOutcome.waiting.filter((j) => !j.interviewed).sort(byScore),
       href: '/jobs?view=applied&outcome=waiting',
     },
-    { key: 'interview', badge: 'col_interview', jobs: [...byOutcome.interview].sort(byScore), href: '/jobs?view=applied&outcome=interview' },
+    { key: 'interview', badge: 'col_interview', note: 'Any round reached', jobs: [...byOutcome.interview].sort(byScore), href: '/jobs?view=applied&outcome=interview' },
   ]
   const board = view === 'board'
 
@@ -191,6 +192,7 @@ export default async function Jobs({
                   <StatusBadge status={c.badge} />
                   <span className="board-count num">{c.jobs.length}</span>
                 </div>
+                <p className="board-note">{c.note}</p>
                 {c.jobs.length === 0 && <p className="board-empty">Nothing here.</p>}
                 {c.jobs.slice(0, BOARD_TOP).map((j) => (
                   <article key={j.id} className="board-card">
