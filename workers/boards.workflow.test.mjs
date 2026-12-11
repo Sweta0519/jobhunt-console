@@ -133,7 +133,7 @@ test('migrations 0014 and 0015 keep board data away from the browser', () => {
 });
 
 test('the boards page has no en or em dash, and no app file reads the service role key', () => {
-  const page = read('app/companies/boards/page.tsx');
+  const page = read('app/(console)/companies/boards/page.tsx');
   assert.ok(!/[–—]/.test(page), 'a dash in user-facing copy');
   for (const f of walk(join(root, 'app')).filter((p) => /\.(ts|tsx)$/.test(p))) {
     assert.ok(!readFileSync(f, 'utf8').includes('SERVICE_ROLE'), `${relative(root, f)} mentions the service role key`);

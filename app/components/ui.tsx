@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { ThemeToggle } from './ThemeToggle'
 import { PendingLink } from './PendingLink'
-import { Bell } from './Bell'
-import { getSupabase } from '../lib/supabase'
+import { NavLinks } from './NavLinks'
+import { BellMenu } from './BellMenu'
+import { loadNotes } from './Bell'
+import { requireOwner } from '../lib/supabase'
 
 /**
  * The only component allowed to print a status word.
@@ -349,11 +350,26 @@ export function BrandMark() {
 
 type NavItem = { href: string; label: string; icon: string; primaryOnly?: boolean }
 
-export async function NavBar({ current, waiting }: { current: string; waiting: number }) {
+/**
+ * Server half of the navigation, rendered once by the console layout. It owns
+ * the data (who is primary, the unread notifications, how many approvals wait)
+ * and hands plain props to NavLinks, which only has to know the current URL.
+ */
+export async function NavBar() {
   // Questions, posts and resumes are hers alone; anyone else in the console has
   // the job-hunt half, so those tabs would only ever be empty for them.
-  const supabase = await getSupabase()
-  const { data: primary } = await supabase.rpc('is_primary')
+  const { supabase, primary } = await requireOwner()
+  const [notes, outreachWaiting, postsWaiting] = await Promise.all([
+    loadNotes(supabase),
+    supabase
+      .from('outreach')
+      .select('id', { count: 'exact', head: true })
+      .in('status', ['draft', 'approved']),
+    // Only a draft post is waiting on her word; an approved one waits on the clock.
+    supabase.from('posts').select('id', { count: 'exact', head: true }).eq('status', 'draft'),
+  ])
+  const waiting = (outreachWaiting.count ?? 0) + (postsWaiting.count ?? 0)
+
   const item = (href: string, label: string, icon: string, primaryOnly?: boolean): NavItem => ({
     href,
     label,
@@ -399,105 +415,25 @@ export async function NavBar({ current, waiting }: { current: string; waiting: n
   ]
   const inBar = new Set(tabLinks.map((t) => t.href))
   const sheetLinks = [...groups.flatMap((g) => g.links), settings].filter((l) => !inBar.has(l.href))
-  const moreActive = sheetLinks.some((l) => l.href === current)
 
-  const count = (href: string) =>
-    href === '/approvals' && waiting > 0 ? <span className="count num">{waiting}</span> : null
+  const withIcons = (l: NavItem) => ({
+    href: l.href,
+    label: l.label,
+    icon: ICONS[l.icon],
+    tabIcon: <Icon name={l.icon} size={22} />,
+  })
 
   return (
-    <>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <Link href="/" className="brand">
-            <BrandMark />
-            Jobhunt
-          </Link>
-          <span className="bell-mobile">
-            <Bell />
-          </span>
-        </div>
-      </header>
-
-      <aside className="sidebar">
-        <div className="sidebar-head">
-          <Link href="/" className="brand">
-            <BrandMark />
-            Jobhunt
-          </Link>
-          <span className="bell-desktop">
-            <Bell />
-          </span>
-        </div>
-        <nav aria-label="Sections" className="side-nav">
-          {groups.map((g) => (
-            <div key={g.name}>
-              <div className="side-group">{g.name}</div>
-              {g.links.map((l) => (
-                <PendingLink
-                  key={l.href}
-                  href={l.href}
-                  className="navlink"
-                  aria-current={l.href === current ? 'page' : undefined}
-                >
-                  {ICONS[l.icon]}
-                  {l.label}
-                  {count(l.href)}
-                </PendingLink>
-              ))}
-            </div>
-          ))}
-        </nav>
-        <div className="sidebar-foot">
-          <Link
-            href={settings.href}
-            className="navlink"
-            aria-current={settings.href === current ? 'page' : undefined}
-          >
-            {ICONS[settings.icon]}
-            {settings.label}
-          </Link>
-          <ThemeToggle />
-        </div>
-      </aside>
-
-      <nav className="tabbar" aria-label="Main">
-        {tabLinks.map((t) => (
-          <PendingLink
-            key={t.href}
-            href={t.href}
-            className="tab"
-            aria-current={t.href === current ? 'page' : undefined}
-          >
-            <span className="tab-icon">
-              <Icon name={t.icon} size={22} />
-              {count(t.href)}
-            </span>
-            {t.label}
-          </PendingLink>
-        ))}
-        <details className="tab-more">
-          <summary className={`tab${moreActive ? ' is-active' : ''}`}>
-            <span className="tab-icon">
-              <Icon name="more" size={22} />
-            </span>
-            More
-          </summary>
-          <div className="more-sheet">
-            {sheetLinks.map((l) => (
-              <PendingLink
-                key={l.href}
-                href={l.href}
-                className="navlink"
-                aria-current={l.href === current ? 'page' : undefined}
-              >
-                {ICONS[l.icon]}
-                {l.label}
-              </PendingLink>
-            ))}
-            <ThemeToggle />
-          </div>
-        </details>
-      </nav>
-    </>
+    <NavLinks
+      groups={groups.map((g) => ({ name: g.name, links: g.links.map(withIcons) }))}
+      tabs={tabLinks.map(withIcons)}
+      sheet={sheetLinks.map(withIcons)}
+      settings={withIcons(settings)}
+      waiting={waiting}
+      moreIcon={<Icon name="more" size={22} />}
+      brand={<BrandMark />}
+      bellMobile={<BellMenu notes={notes} />}
+      bellDesktop={<BellMenu notes={notes} />}
+    />
   )
 }

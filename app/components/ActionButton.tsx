@@ -58,18 +58,19 @@ export function ActionButton({
 }
 
 /** Copy to clipboard, with the fallback older iOS Safari still needs. */
-export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+export function CopyButton({ text, label = 'Copy' }: { text: string | (() => string); label?: string }) {
   const [state, setState] = useState<'idle' | 'copied'>('idle')
   return (
     <button
       type="button"
       className="btn"
       onClick={async () => {
+        const value = typeof text === 'function' ? text() : text
         try {
-          await navigator.clipboard.writeText(text)
+          await navigator.clipboard.writeText(value)
         } catch {
           const el = document.createElement('textarea')
-          el.value = text
+          el.value = value
           el.style.position = 'fixed'
           el.style.opacity = '0'
           document.body.appendChild(el)

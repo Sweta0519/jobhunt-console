@@ -110,7 +110,7 @@ test('nothing in the drafting code can print: no console calls', () => {
 });
 
 test('the browser side never uses dangerouslySetInnerHTML or the service role key', () => {
-  const files = [...walk(join(root, 'app/resumes')), join(root, 'app/lib/resumes.ts'), join(root, 'app/actions.ts')];
+  const files = [...walk(join(root, 'app/(console)/resumes')), ...walk(join(root, 'app/(bare)/resumes')), join(root, 'app/lib/resumes.ts'), join(root, 'app/actions.ts')];
   for (const f of files) {
     const src = readFileSync(f, 'utf8');
     assert.ok(!src.includes('dangerouslySetInnerHTML'), `${relative(root, f)} uses dangerouslySetInnerHTML`);

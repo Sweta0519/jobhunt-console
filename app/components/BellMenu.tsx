@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useEffect, useOptimistic, useRef, useState, useTransition } from 'react'
+import { usePathname } from 'next/navigation'
 import { markNotificationsRead } from '../actions'
 
 export type Note = {
@@ -21,10 +22,17 @@ function ago(iso: string) {
   return `${Math.round(h / 24)}d`
 }
 
-export function BellMenu({ notes }: { notes: Note[] }) {
+export function BellMenu({ notes: serverNotes }: { notes: Note[] }) {
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
+  const [error, setError] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
+  // Mark all read empties the list at once; if the write fails it comes back.
+  const [notes, clearNotes] = useOptimistic(serverNotes, () => [] as Note[])
+
+  // The layout this lives in stays mounted across navigation, so close on a route change.
+  const path = usePathname()
+  useEffect(() => setOpen(false), [path])
 
   const actions = notes.filter((n) => n.severity === 'action')
   const news = notes.filter((n) => n.severity === 'news')
@@ -120,15 +128,24 @@ export function BellMenu({ notes }: { notes: Note[] }) {
                 className="btn"
                 disabled={pending}
                 style={{ width: '100%', marginTop: 6 }}
-                onClick={() =>
+                onClick={() => {
+                  const ids = notes.map((n) => n.id)
+                  setError(null)
                   start(async () => {
-                    await markNotificationsRead(notes.map((n) => n.id))
-                    setOpen(false)
+                    clearNotes(null)
+                    const res = await markNotificationsRead(ids)
+                    if (res.ok) setOpen(false)
+                    else setError(res.message)
                   })
-                }
+                }}
               >
-                {pending ? 'Clearing…' : 'Mark all read'}
+                Mark all read
               </button>
+              {error && (
+                <p className="sub" role="alert" style={{ margin: '6px 10px 0' }}>
+                  {error}
+                </p>
+              )}
             </>
           )}
         </div>

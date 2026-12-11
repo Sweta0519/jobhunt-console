@@ -113,7 +113,7 @@ html, body {
   padding: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: Geist, 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-geist-sans), Geist, 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
@@ -158,7 +158,8 @@ a:hover { text-decoration-color: currentColor; }
   text-decoration: none;
   transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
-.navlink:hover { background: var(--surface-2); color: var(--text); }
+@media (hover: hover) { .navlink:hover { background: var(--surface-2); color: var(--text); } }
+.navlink:active, .tab:active { background: var(--surface-2); }
 .navlink[aria-current='page'] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .navlink .count {
   margin-left: auto; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px;
@@ -242,11 +243,15 @@ h2 {
   box-shadow: var(--shadow-sm);
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
-.card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
-.card-click:hover { box-shadow: var(--shadow-hover); }
+/* Offscreen cards skip layout and paint; long lists stay cheap. */
+.card { content-visibility: auto; contain-intrinsic-size: auto 160px; }
+@media (hover: hover) {
+  .card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
+  .card-click:hover { box-shadow: var(--shadow-hover); }
+}
 /* An inset shadow, not a border: a 2px left border bends on the rounded corner. */
 .card.content-item { border-left: 1px solid var(--border); box-shadow: inset 3px 0 0 var(--content), var(--shadow-sm); }
-.card.content-item:hover { box-shadow: inset 3px 0 0 var(--content), var(--shadow-sm); }
+@media (hover: hover) { .card.content-item:hover { box-shadow: inset 3px 0 0 var(--content), var(--shadow-sm); } }
 @media (max-width: 680px) { .card { padding: 16px; } }
 .card-title {
   font-size: 16px; font-weight: 600; margin: 0 0 4px;
@@ -271,7 +276,7 @@ h2 {
   box-shadow: var(--shadow-sm); text-decoration: none; color: var(--text);
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
-.stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow-hover); transform: translateY(-1px); }
+@media (hover: hover) { .stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow-hover); transform: translateY(-1px); } }
 .stat-label { font-size: 12.5px; font-weight: 500; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .stat.wait .stat-label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--wait); }
 .stat-value { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
@@ -313,13 +318,13 @@ a.chip[aria-current='page'], .chip.active {
   font-family: inherit; white-space: nowrap;
   transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform 100ms var(--ease);
 }
-.btn:hover { background: var(--surface-2); border-color: color-mix(in srgb, var(--border-strong) 70%, var(--text)); }
+@media (hover: hover) { .btn:hover { background: var(--surface-2); border-color: color-mix(in srgb, var(--border-strong) 70%, var(--text)); } }
 .btn:active { transform: translateY(1px); }
 .btn.primary {
   background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 500;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 30%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
-.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+@media (hover: hover) { .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); } }
 .btn:disabled, .btn[aria-disabled='true'] { opacity: 0.5; cursor: default; transform: none; box-shadow: none; }
 @media (max-width: 680px) {
   .btn { min-height: 44px; padding: 0 16px; flex: 1 1 auto; font-size: 14px; }
@@ -352,13 +357,13 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 code, pre, .mono {
-  font-family: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-family: var(--font-geist-mono), 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   font-size: 12.5px;
 }
 pre { white-space: pre-wrap; word-break: break-word; line-height: 1.6; }
 
 kbd {
-  font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px;
+  font-family: var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace; font-size: 11px;
   border: 1px solid var(--border); border-radius: 4px;
   background: var(--surface-2); padding: 1px 5px;
 }
@@ -366,10 +371,11 @@ kbd {
 /* Cards settle in on first paint, staggered, and never again on scroll.
    A console is opened dozens of times a day; anything longer becomes a wait. */
 @media (prefers-reduced-motion: no-preference) {
-  .card, .empty {
-    animation: rise 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  /* Only the first cards of a section animate; the rest are below the fold or a long list. */
+  section .card:nth-child(-n + 6), .empty {
+    animation: rise 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
   }
-  .stat { animation: rise 320ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .stat { animation: rise 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
   main > section:nth-of-type(1) .card { animation-delay: 20ms; }
   main > section:nth-of-type(2) .card { animation-delay: 45ms; }
   main > section:nth-of-type(3) .card { animation-delay: 70ms; }
@@ -622,4 +628,36 @@ textarea.input { min-height: 96px; line-height: 1.55; resize: vertical; }
 @keyframes skeleton-pulse { 50% { opacity: 0.5; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 .link-pending { display: none; }
-.tab:has(.link-pending), .navlink:has(.link-pending), .vtab:has(.link-pending), .chip:has(.link-pending) { opacity: 0.6; }
+.vtab:has(.link-pending), .chip:has(.link-pending) { opacity: 0.6; }
+
+/* A pending nav click looks active at once; the old active item steps back. */
+.navlink:has(.link-pending) { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.tab:has(.link-pending) { color: var(--accent); font-weight: 600; }
+.tab:has(.link-pending) .tab-icon { background: var(--accent-soft); }
+.sidebar:has(.link-pending) .navlink[aria-current='page']:not(:has(.link-pending)) {
+  background: transparent; color: var(--muted); font-weight: 500;
+}
+.tabbar:has(.link-pending) .tab[aria-current='page']:not(:has(.link-pending)) { color: var(--muted); font-weight: 500; }
+.tabbar:has(.link-pending) .tab[aria-current='page']:not(:has(.link-pending)) .tab-icon { background: transparent; }
+
+/* Top progress bar while any link navigation is in flight. */
+body:has(.link-pending)::before {
+  content: ''; position: fixed; top: 0; left: 0; height: 2px; width: 100%; z-index: 100;
+  background: var(--accent); pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:has(.link-pending)::before { width: 0; animation: nav-progress 6s cubic-bezier(0.1, 0.6, 0.3, 1) forwards; }
+}
+@keyframes nav-progress { to { width: 90%; } }
+
+/* ---- touch targets ---- */
+.fold > summary { cursor: pointer; padding: 8px 0; color: var(--muted); font-size: 13.5px; }
+@media (max-width: 680px) {
+  .btn.sm, a.chip, .rtab, .summary-strip a, .back-link { min-height: 44px; }
+}
+
+/* ---- optimistic collapse: height and opacity, 150ms, off under reduced motion ---- */
+.collapse { display: grid; grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows 150ms var(--ease), opacity 150ms var(--ease); }
+.collapse-inner { min-height: 0; overflow: hidden; }
+.collapse[data-gone='true'] { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .collapse { transition: none; } }

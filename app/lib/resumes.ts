@@ -48,8 +48,7 @@ export function safeHref(href: string | null | undefined): string | null {
  */
 export async function requirePrimary() {
   const ctx = await requireOwner()
-  const { data } = await ctx.supabase.rpc('is_primary')
-  if (!data) redirect('/jobs')
+  if (!ctx.primary) redirect('/jobs')
   return ctx
 }
 

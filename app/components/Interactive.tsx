@@ -1,14 +1,17 @@
 'use client'
 
-import { useMemo, useState, useEffect, useRef } from 'react'
+import { useMemo, useState, useEffect, useRef, useDeferredValue } from 'react'
 
 /**
  * Client-side filter over an already-rendered list.
  *
  * The data is small (a few hundred rows) and already on the page, so filtering
  * here is instant and costs no round trip. Each child carries a `data-search`
- * string built on the server.
+ * string built on the server. Only the first PAGE rows are put in the DOM until
+ * "Show all" is pressed, but the filter always runs over every row.
  */
+const PAGE = 50
+
 export function FilterBar({
   children,
   placeholder = 'Filter…',
@@ -41,7 +44,10 @@ export function FilterBar({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const terms = useMemo(() => q.toLowerCase().split(/\s+/).filter(Boolean), [q])
+  // Typing stays responsive while a long list re-filters behind it.
+  const deferredQ = useDeferredValue(q)
+  const [expanded, setExpanded] = useState(false)
+  const terms = useMemo(() => deferredQ.toLowerCase().split(/\s+/).filter(Boolean), [deferredQ])
 
   const shown = useMemo(() => {
     if (!terms.length) return children
@@ -50,6 +56,7 @@ export function FilterBar({
       return terms.every((t) => hay.includes(t))
     })
   }, [children, terms])
+  const visible = expanded ? shown : shown.slice(0, PAGE)
 
   return (
     <>
@@ -79,7 +86,12 @@ export function FilterBar({
           {shown.length} of {total ?? (children as unknown[]).length}
         </p>
       )}
-      {shown.length === 0 ? <div className="empty">Nothing matches “{q}”.</div> : shown}
+      {shown.length === 0 ? <div className="empty">Nothing matches “{q}”.</div> : visible}
+      {shown.length > visible.length && (
+        <button type="button" className="btn" onClick={() => setExpanded(true)}>
+          Show all {shown.length}
+        </button>
+      )}
     </>
   )
 }

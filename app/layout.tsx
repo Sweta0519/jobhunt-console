@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import { ThemeScript } from './components/ThemeToggle'
 
@@ -14,16 +15,14 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 }
 
+// Self-hosted at build time: no render-blocking request to Google's CSS host.
+const geist = Geist({ subsets: ['latin'], display: 'swap', variable: '--font-geist-sans' })
+const geistMono = Geist_Mono({ subsets: ['latin'], display: 'swap', variable: '--font-geist-mono' })
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${geist.variable} ${geistMono.variable}`}>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
-          rel="stylesheet"
-        />
         <ThemeScript />
       </head>
       <body>{children}</body>

@@ -91,7 +91,12 @@ export function postPrompt(p: Post): string {
   ].join('\n')
 }
 
-export function jobPrompt(j: Job): string {
+export type JobPromptFields = Pick<
+  Job,
+  'company' | 'title' | 'url' | 'location' | 'score' | 'score_notes' | 'german_required'
+>
+
+export function jobPrompt(j: JobPromptFields): string {
   return [
     PREAMBLE,
     '',

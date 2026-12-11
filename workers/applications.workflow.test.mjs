@@ -161,7 +161,7 @@ test('the source readers send no mutation, follow no redirect and read no cookie
 });
 
 test('the browser side never uses dangerouslySetInnerHTML or the service role key', () => {
-  const dirs = [join(root, 'app/resumes'), join(root, 'app/lib/applications.ts'), join(root, 'app/actions.ts')];
+  const dirs = [join(root, 'app/(console)/resumes'), join(root, 'app/(bare)/resumes'), join(root, 'app/lib/applications.ts'), join(root, 'app/actions.ts')];
   for (const d of dirs) {
     for (const f of statSync(d).isDirectory() ? walk(d) : [d]) {
       assert.ok(!readFileSync(f, 'utf8').includes('dangerouslySetInnerHTML'), `${relative(root, f)} uses dangerouslySetInnerHTML`);
@@ -175,7 +175,7 @@ test('the browser side never uses dangerouslySetInnerHTML or the service role ke
 test('the new status words live in StatusBadge, the only place a status word is printed', () => {
   const ui = read('app/components/ui.tsx');
   for (const key of ['ans_ready', 'ans_check', 'ans_edited', 'ans_needs_you', 'ans_blank', 'ans_upload', 'form_partial']) assert.match(ui, new RegExp(`${key}:`));
-  for (const f of walk(join(root, 'app/resumes')).filter((p) => /.tsx$/.test(p))) {
+  for (const f of [...walk(join(root, 'app/(console)/resumes')), ...walk(join(root, 'app/(bare)/resumes'))].filter((p) => /.tsx$/.test(p))) {
     assert.ok(!/className="badge /.test(readFileSync(f, 'utf8')), `${relative(root, f)} prints its own badge`);
   }
 });
@@ -184,8 +184,8 @@ test('no em or en dash in the new copy, code comments or docs', () => {
   const dash = new RegExp(`[${String.fromCodePoint(0x2013)}${String.fromCodePoint(0x2014)}]`);
   const mine = [
     '.github/workflows/applications.yml', 'workers/applications.mjs', 'supabase/migrations/0017_application_answers.sql',
-    'app/lib/applications.ts', 'app/resumes/[id]/ApplicationTab.tsx', 'app/resumes/AnswerCard.tsx', 'app/resumes/answers/page.tsx',
-    'app/resumes/answers/BankForm.tsx', 'app/resumes/[id]/cover/page.tsx', 'app/resumes/CoverLetter.tsx',
+    'app/lib/applications.ts', 'app/(console)/resumes/[id]/ApplicationTab.tsx', 'app/(console)/resumes/AnswerCard.tsx', 'app/(console)/resumes/answers/page.tsx',
+    'app/(console)/resumes/answers/BankForm.tsx', 'app/(bare)/resumes/[id]/cover/page.tsx', 'app/(console)/resumes/CoverLetter.tsx',
     ...files('workers/lib/apply').map((p) => relative(root, p)),
   ];
   for (const f of mine) assert.ok(!dash.test(read(f)), `${f} holds an em or en dash`);

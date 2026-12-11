@@ -25,9 +25,9 @@ import type { Form } from './lib/applications'
 const now = () => new Date().toISOString()
 
 function ok() {
-  for (const p of ['/', '/approvals', '/questions', '/outreach', '/posts', '/jobs', '/record', '/companies', '/companies/boards', '/resumes', '/resumes/answers']) {
-    revalidatePath(p)
-  }
+  // The whole tree, layout included: the nav badge and the bell live in the
+  // console layout, which a page-level revalidation would leave stale.
+  revalidatePath('/', 'layout')
   return { ok: true as const }
 }
 
@@ -440,8 +440,7 @@ export async function setCompanyWatch(slug: string, watch: boolean) {
 
 /** Asks the draft worker for one job, backlog or not. Hers only. */
 export async function requestDraft(id: string) {
-  const { supabase } = await requireOwner()
-  const { data: primary } = await supabase.rpc('is_primary')
+  const { supabase, primary } = await requireOwner()
   if (!primary) return fail('Drafts are not set up for this account.')
   const { error } = await supabase.from('jobs').update({ draft_requested_at: now(), updated_at: now() }).eq('id', id)
   return error ? fail('Could not ask for a draft.') : ok()
@@ -460,8 +459,7 @@ const MAX_COVER = 6000
 
 /** The signed-in session, only if it is hers. */
 async function primarySession() {
-  const { supabase } = await requireOwner()
-  const { data: primary } = await supabase.rpc('is_primary')
+  const { supabase, primary } = await requireOwner()
   return primary ? supabase : null
 }
 
