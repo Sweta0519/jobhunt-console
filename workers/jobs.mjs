@@ -302,6 +302,16 @@ export function postingVerdict(ctx, companyName, p) {
   return { relevant: true, eligible, explicit: !!explicit, germanRequired, remote, scored };
 }
 
+const REPOST_STATUSES = ['found', 'saved', 'applied', 'rejected'];
+const REPOST_MIN_DAYS = 14;
+/** True when the new YYYY-MM-DD date is at least REPOST_MIN_DAYS after the old one. */
+function isRepost(oldDate, newDate) {
+  if (!oldDate || !newDate) return false;
+  const a = Date.parse(String(oldDate).slice(0, 10));
+  const b = Date.parse(String(newDate).slice(0, 10));
+  return Number.isFinite(a) && Number.isFinite(b) && b - a >= REPOST_MIN_DAYS * 86_400_000;
+}
+
 export function decideRow(ctx, { id, source, company, posting: p, prev, twin, drafted, appliedKeys, firstRun = false, label = '' }) {
   const title = String(p.title || '').trim();
   const v = postingVerdict(ctx, company.name, p);
@@ -367,7 +377,9 @@ export function decideRow(ctx, { id, source, company, posting: p, prev, twin, dr
     // a null for the others would break it. The column default sets it.
   };
   const fresh = isNew && eligible && !backlog && !notified && scored.total >= ctx.min;
-  return { row, fresh, superseded, isNew, backlog, eligible, notified };
+  // The employer refreshed postedAt on a posting she already knows: say so, once per new date.
+  const reposted = !!prev && eligible && !prev.closed && REPOST_STATUSES.includes(prev.status) && isRepost(prev.posted_date, row.posted_date);
+  return { row, fresh, reposted, superseded, isNew, backlog, eligible, notified };
 }
 
 /** Everything one owner's poll needs to remember between boards and feeds. */
@@ -386,7 +398,7 @@ export function newState(ctx, known, drafted) {
   return {
     ctx, known, drafted, byId, byUrl, byCo, appliedKeys,
     boardKeys: new Set(), // url and company+title of every board posting read this run
-    rows: [], fresh: [], fullById: new Map(), superseded: [], newCompanies: new Map(),
+    rows: [], fresh: [], reposted: [], fullById: new Map(), superseded: [], newCompanies: new Map(),
     counts: { skippedIneligible: 0, backlogNew: 0 },
   };
 }
@@ -415,6 +427,7 @@ export function processBoard(st, c, postings) {
     if (d.superseded) st.superseded.push(d.superseded);
     if (d.isNew && d.eligible && d.backlog && !d.notified) st.counts.backlogNew++;
     if (d.fresh) st.fresh.push(d.row);
+    if (d.reposted) st.reposted.push(d.row);
     kept++;
   }
   return kept;
@@ -486,6 +499,7 @@ export function ingestFeed(feed, listings, st, { firstRun = false } = {}) {
     st.rows.push(d.row);
     st.fullById.set(d.row.id, entry);
     if (d.fresh) st.fresh.push(d.row);
+    if (d.reposted) st.reposted.push(d.row);
     if (d.isNew && d.eligible && d.backlog && !d.notified) st.counts.backlogNew++;
     counts.kept++;
   }
@@ -562,7 +576,7 @@ async function pollFor(db, profile, primary, args, min, relevant, exclude, finis
   // and a row missing here would have its status reset to found.
   const known = await db.selectAll(
     'jobs',
-    '?select=id,url,company_slug,company,title,status,applied_at,notes,backlog,source,closed,last_seen_at,careers_url&order=id.asc'
+    '?select=id,url,company_slug,company,title,status,applied_at,notes,backlog,source,closed,posted_date,last_seen_at,careers_url&order=id.asc'
   );
   const drafted = primary
     ? new Set((await db.select('resume_drafts', '?select=job_id&status=in.(draft,approved)')).map((d) => d.job_id))
@@ -623,10 +637,11 @@ async function pollFor(db, profile, primary, args, min, relevant, exclude, finis
   const byScore = (a, b) => b.score - a.score;
   const rows = uniq(st.rows.sort(byScore));
   const fresh = uniq(st.fresh.sort(byScore)); // the cap keeps the best, not the first
+  const reposted = uniq(st.reposted.sort(byScore));
   if (rows.length < st.rows.length) console.log(`  ${st.rows.length - rows.length} duplicate posting(s) dropped`);
 
   if (args['dry-run']) {
-    console.log(`\n${rows.length} relevant, ${fresh.length} new and eligible at ${min}+, ${st.counts.backlogNew} already open`);
+    console.log(`\n${rows.length} relevant, ${fresh.length} new and eligible at ${min}+, ${st.counts.backlogNew} already open, ${reposted.length} reposted`);
     console.log(`boards: ${answered} answered, ${failedBoards} failed`);
     for (const r of rows.filter((x) => x.eligible).slice(0, 12)) {
       detail(`  ${String(r.score).padStart(3)}  ${r.company.padEnd(14)} ${r.title.slice(0, 48).padEnd(50)} ${(r.location || '').slice(0, 26)}${r.backlog ? '  (already open)' : ''}`);
@@ -716,6 +731,21 @@ async function pollFor(db, profile, primary, args, min, relevant, exclude, finis
       { onConflict: 'owner,dedupe_key' }
     );
   }
+  if (reposted.length) {
+    await db.upsert(
+      'notifications',
+      reposted.slice(0, 10).map((r) => ({
+        kind: 'job_reposted',
+        severity: 'action',
+        title: `${r.company}: ${r.title} (reposted)`,
+        body: `Posted again ${r.posted_date}. ${r.status === 'applied' && r.applied_at ? `You applied on ${String(r.applied_at).slice(0, 10)}.` : r.status === 'applied' ? 'You applied.' : r.status === 'saved' ? 'You saved it.' : r.status === 'rejected' ? 'You were rejected.' : 'You have not acted on it yet.'}`,
+        url: '/jobs',
+        entity_ref: r.id,
+        dedupe_key: `repost:${r.id}:${r.posted_date}`,
+      })),
+      { onConflict: 'owner,dedupe_key' }
+    );
+  }
   const sources = firstPolled.length + feedsFirst.length;
   if (sources) {
     const n = st.counts.backlogNew;
@@ -735,9 +765,9 @@ async function pollFor(db, profile, primary, args, min, relevant, exclude, finis
   }
 
   console.log(`boards: ${answered} answered, ${failedBoards} failed`);
-  console.log(`${rows.length} relevant role(s), ${fresh.length} new above ${min}, ${stale.length} closed, ${st.counts.backlogNew} already open`);
+  console.log(`${rows.length} relevant role(s), ${fresh.length} new above ${min}, ${stale.length} closed, ${st.counts.backlogNew} already open, ${reposted.length} reposted`);
   await finish(true, {
-    relevant: rows.length, new: fresh.length, closed: stale.length, backlog: st.counts.backlogNew,
+    relevant: rows.length, new: fresh.length, reposted: reposted.length, closed: stale.length, backlog: st.counts.backlogNew,
     skipped_ineligible: st.counts.skippedIneligible, boards: status,
   });
 }

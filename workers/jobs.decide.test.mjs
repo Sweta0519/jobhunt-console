@@ -312,3 +312,31 @@ test('careers_url is written only when the company has a template; url and dedup
   processBoard(c, baselined, [posting()]);
   assert.equal(c.rows[0].careers_url, 'https://example.invalid/hand/set');
 });
+
+test('repost: applied row, postedAt moved 20 days later, is reposted', () => {
+  const st = state([stored({ status: 'applied', applied_at: '2026-10-01', posted_date: daysAgo(23).slice(0, 10) })]);
+  processBoard(st, baselined, [posting({ postedAt: daysAgo(3) })]);
+  assert.deepEqual(st.reposted.map((r) => r.id), ['ashby:initechwidgets:1']);
+  assert.equal(st.fresh.length, 0);
+});
+
+test('repost: a 3-day bump is not a repost', () => {
+  const st = state([stored({ status: 'applied', posted_date: daysAgo(6).slice(0, 10) })]);
+  processBoard(st, baselined, [posting({ postedAt: daysAgo(3) })]);
+  assert.equal(st.reposted.length, 0);
+});
+
+test('repost: interview, closed and missing old date are silent', () => {
+  for (const o of [{ status: 'interview' }, { status: 'saved', closed: true }, { status: 'saved', posted_date: null }]) {
+    const st = state([stored({ posted_date: daysAgo(23).slice(0, 10), ...o })]);
+    processBoard(st, baselined, [posting({ postedAt: daysAgo(3) })]);
+    assert.equal(st.reposted.length, 0, JSON.stringify(o));
+  }
+});
+
+test('repost: a new id is not a repost', () => {
+  const st = state();
+  processBoard(st, baselined, [posting({ postedAt: daysAgo(3) })]);
+  assert.equal(st.reposted.length, 0);
+  assert.equal(st.fresh.length, 1);
+});
